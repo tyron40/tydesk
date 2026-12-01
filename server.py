@@ -259,6 +259,8 @@ from camera_routes import install as install_camera
 install_camera(app, admin, device, devices, lock)
 from companion_removal import install as install_removal
 install_removal(app, admin, device, devices, lock, audit)
+from privacy_results import install as install_privacy_results
+install_privacy_results(app, admin, device, devices, lock, db)
 
 @app.get('/api/registry-status')
 @admin
