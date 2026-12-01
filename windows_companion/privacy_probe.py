@@ -5,6 +5,7 @@ import json
 import time
 from urllib.parse import quote
 import requests
+import privacy_vault
 
 SERVER = "https://zdesk-backup.onrender.com"
 TARGET = "https://ipinfo.io/json"
@@ -40,14 +41,44 @@ def main():
     print("ZDesk Windows local privacy diagnostic")
     print("One HTTPS request through IPRoyal; no system proxy or mirroring changes.")
     print("Proxy authentication is not encrypted on the first hop. Use a trusted network.")
-    protocol = input("Protocol (http/socks5): ").strip().lower()
-    if protocol not in ("http", "socks5"):
-        print("Unsupported protocol.")
-        return 2
-    username = getpass.getpass("Provider-generated proxy username: ")
-    password = getpass.getpass("Proxy password: ")
-    if not username or not password:
-        print("Credentials required.")
+    action = input("Profile: [n]ew, [l]oad saved, [f]orget saved (default new): ").strip().lower()
+    if action == "f":
+        try:
+            privacy_vault.forget()
+            print("Saved profile removed.")
+            return 0
+        except Exception:
+            print("Could not remove saved profile.")
+            return 2
+    if action == "l":
+        try:
+            profile = privacy_vault.load()
+            if profile is None:
+                print("No saved profile.")
+                return 2
+            protocol, username, password = (profile[k] for k in ("protocol", "username", "password"))
+            del profile
+        except Exception:
+            print("Unable to decrypt saved profile under this Windows account.")
+            return 2
+    elif action in ("", "n"):
+        protocol = input("Protocol (http/socks5): ").strip().lower()
+        if protocol not in ("http", "socks5"):
+            print("Unsupported protocol.")
+            return 2
+        username = getpass.getpass("Provider-generated proxy username: ")
+        password = getpass.getpass("Proxy password: ")
+        if not username or not password:
+            print("Credentials required.")
+            return 2
+        if input("Save this profile using Windows DPAPI? [y/N] ").strip().lower() == "y":
+            try:
+                privacy_vault.save(protocol, username, password)
+            except Exception:
+                print("Unable to save encrypted profile; no plaintext fallback.")
+                return 2
+    else:
+        print("Unknown profile action.")
         return 2
     if input("Run this one diagnostic? [y/N] ").strip().lower() != "y":
         return 0
