@@ -1,0 +1,91 @@
+"""Interactive Windows privacy probe. No system proxy changes or background service."""
+import getpass
+import ipaddress
+import json
+import time
+from urllib.parse import quote
+import requests
+
+SERVER = "https://zdesk-backup.onrender.com"
+TARGET = "https://ipinfo.io/json"
+MAX_BODY = 16384
+
+def probe(protocol, username, password):
+    if protocol not in ("http", "socks5"):
+        raise ValueError("Unsupported protocol")
+    scheme = "http" if protocol == "http" else "socks5h"
+    port = 12321 if protocol == "http" else 32325
+    proxy = f"{scheme}://{quote(username, safe='')}:{quote(password, safe='')}@geo.iproyal.com:{port}"
+    start = time.monotonic()
+    with requests.Session() as session:
+        session.trust_env = False
+        with session.get(TARGET, proxies={"https": proxy}, timeout=(8, 8),
+                         allow_redirects=False, stream=True, verify=True) as response:
+            if response.status_code != 200:
+                raise ValueError("Diagnostic endpoint did not return HTTP 200")
+            body = bytearray()
+            for chunk in response.iter_content(1024):
+                if time.monotonic() - start > 25 or len(body) + len(chunk) > MAX_BODY:
+                    raise ValueError("Diagnostic response exceeded limits")
+                body.extend(chunk)
+            data = json.loads(body)
+            address = str(ipaddress.ip_address(data["ip"]))
+            location = " ".join(str(data.get(k, ""))[:100] for k in ("city", "region", "country"))
+            return (f"Proxy HTTPS verified • {round((time.monotonic()-start)*1000)} ms\n"
+                    f"Exit IP: {address}\nLocation: {location}\n"
+                    f"TLS certificate and hostname: verified by Requests trust store\n"
+                    f"Response body: {len(body)} bytes (excludes transport overhead)")
+
+def main():
+    print("ZDesk Windows local privacy diagnostic")
+    print("One HTTPS request through IPRoyal; no system proxy or mirroring changes.")
+    print("Proxy authentication is not encrypted on the first hop. Use a trusted network.")
+    protocol = input("Protocol (http/socks5): ").strip().lower()
+    if protocol not in ("http", "socks5"):
+        print("Unsupported protocol.")
+        return 2
+    username = getpass.getpass("Provider-generated proxy username: ")
+    password = getpass.getpass("Proxy password: ")
+    if not username or not password:
+        print("Credentials required.")
+        return 2
+    if input("Run this one diagnostic? [y/N] ").strip().lower() != "y":
+        return 0
+    try:
+        report = probe(protocol, username, password)
+        success = True
+    except (requests.RequestException, ValueError, KeyError, TypeError, OSError) as exc:
+        report = "Test failed: " + type(exc).__name__ + ". Check credentials and connectivity."
+        success = False
+    finally:
+        del username, password
+    print(report)
+    if input("Submit result to paired ZDesk Backup dashboard? [y/N] ").strip().lower() == "y":
+        identity = input("Existing paired device ID: ").strip()
+        token = getpass.getpass("Existing device authentication token: ")
+        if not identity or not token or len(identity) > 128:
+            print("Missing or invalid pairing details.")
+            return 2
+        try:
+            with requests.Session() as session:
+                session.trust_env = False
+                response = session.post(SERVER + "/api/devices/" + quote(identity, safe="") + "/privacy-results",
+                    headers={"Authorization": "Bearer " + token},
+                    json={"protocol": protocol, "success": success, "report": report},
+                    timeout=(8, 8), allow_redirects=False)
+                if response.status_code != 204:
+                    print("Report rejected: HTTP", response.status_code)
+                    return 2
+                print("Report saved.")
+        except requests.RequestException:
+            print("Dashboard upload unavailable.")
+            return 2
+        finally:
+            del token
+    return 0 if success else 1
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (KeyboardInterrupt, EOFError):
+        raise SystemExit(130)
