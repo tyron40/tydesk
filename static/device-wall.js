@@ -92,6 +92,27 @@ function showBulk(){if(bulkRun)bulkRun.abort();bulkPanel.replaceChildren();bulkP
  const run=button('Run selected health tests',async()=>{if(bulkRun||!credentials())return;const chosen=rows.filter(x=>x.cb.checked);if(!chosen.length){summary.textContent='Select at least one device.';return;}const controller=new AbortController();bulkRun=controller;run.disabled=true;let index=0,done=0,ok=0;summary.textContent='Checking '+chosen.length+' devices…';
  async function worker(){while(!controller.signal.aborted&&credentials()&&index<chosen.length){const {tile}=chosen[index++];const result=tile.healthResult;result.hidden=false;result.textContent='Checking frame delivery…';const start=performance.now();const local=new AbortController();const cancel=()=>local.abort();controller.signal.addEventListener('abort',cancel,{once:true});const timeout=setTimeout(cancel,7000);try{const response=await fetch('/api/devices/'+encodeURIComponent(tile.device.id)+'/frame',{headers:{Authorization:'Bearer '+password},cache:'no-store',signal:local.signal});if(!response.ok)throw Error('Frame unavailable');const bytes=(await response.arrayBuffer()).byteLength;if(!bytes)throw Error('Empty frame');if(!controller.signal.aborted){ok++;result.textContent='Frame reachable · '+Math.round(performance.now()-start)+' ms · '+Math.round(bytes/1024)+' KB';}}catch(e){result.textContent=controller.signal.aborted?'Health test cancelled':'Frame delivery unavailable or timed out';}finally{clearTimeout(timeout);controller.signal.removeEventListener('abort',cancel);done++;summary.textContent=done+'/'+chosen.length+' checked · '+ok+' reachable';}}}
  try{await Promise.all(Array.from({length:Math.min(3,chosen.length)},worker));}finally{if(bulkRun===controller)bulkRun=null;run.disabled=false;if(controller.signal.aborted)summary.textContent+=' · cancelled';}
+ });button('Collect local proxy reports',async()=>{
+ if(!credentials()||bulkRun)return;
+ const chosen=rows.filter(x=>x.cb.checked);
+ if(!chosen.length||chosen.length>14){summary.textContent='Select 1–14 devices.';return;}
+ const controller=new AbortController();bulkRun=controller;let key=null;
+ const headers={Authorization:'Bearer '+password,'Content-Type':'application/json'};
+ try{
+ const response=await fetch('/api/privacy-batches',{method:'POST',headers,body:JSON.stringify({device_ids:chosen.map(x=>x.tile.device.id)}),signal:controller.signal});
+ if(!response.ok)throw Error('Could not create collection');
+ key=(await response.json()).id;
+ while(!controller.signal.aborted&&credentials()){
+ const res=await fetch('/api/privacy-batches/'+encodeURIComponent(key),{headers,cache:'no-store',signal:controller.signal});
+ if(!res.ok)throw Error('Could not read collection');
+ const batch=await res.json();
+ summary.textContent='Proxy reports: '+batch.received+'/'+batch.total+' · '+batch.status+' · Run one test locally on each selected companion within five minutes.';
+ for(const item of batch.results){const tile=chosen.find(x=>x.tile.device.id===item.device_id)?.tile;if(!tile)continue;tile.healthResult.hidden=false;tile.healthResult.style.whiteSpace='pre-wrap';tile.healthResult.textContent=item.status==='reported'?(item.success?'Passed':'Failed')+' · '+item.protocol+'\n'+item.report:item.status.replaceAll('_',' ');}
+ if(batch.status!=='collecting')break;
+ await new Promise(resolve=>setTimeout(resolve,2000));
+ }
+ }catch(e){summary.textContent=controller.signal.aborted?'Collection stopped':'Proxy report collection unavailable';}
+ finally{if(key&&controller.signal.aborted&&credentials()){try{await fetch('/api/privacy-batches/'+encodeURIComponent(key)+'/cancel',{method:'POST',headers});}catch(_){summary.textContent='Collection stopped locally; server window expires automatically.';}}if(bulkRun===controller)bulkRun=null;}
  });button('Stop tests',()=>bulkRun?.abort());button('Close',closeBulk);const summary=document.createElement('p');summary.setAttribute('role','status');summary.textContent=entries.length+' visible online devices';bulkPanel.append(summary);}
 bulkButton.onclick=()=>{if(bulkPanel.hidden)showBulk();else closeBulk();};
 const visible=new Set();let wallKind='phones',wallQuery='';const search=bar.querySelector('#wallSearch');function kindOf(d){const p=String(d.platform||'').toLowerCase();return /android|ios|iphone|ipad/.test(p+' '+String(d.name||'').toLowerCase())?'phones':/windows|linux|mac|darwin|desktop/.test(p)?'computers':typeof deviceKind==='function'?deviceKind(d):'other'}
