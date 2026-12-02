@@ -198,6 +198,13 @@ def logout():
 def auth_check():
     return jsonify(authenticated=True)
 
+# Independent dashboard connection settings; no proxy or device-control integration.
+@app.get('/api/access-passcode')
+@login_required
+def compatibility_access_status():
+    # Enrollment is not implemented by this backend. Report that explicitly.
+    return jsonify(enabled=False, minimum_length=16, available=False)
+
 @app.route('/api/devices', methods=['GET'])
 @login_required
 def get_devices():
