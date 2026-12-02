@@ -6,6 +6,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from cryptography.fernet import Fernet
 import json
 import os
+import secrets
 import uuid
 import sqlite3
 import datetime
@@ -125,33 +126,44 @@ def decrypt_credential(encrypted):
     except:
         return None
 
+# Dashboard authentication uses the existing server password, not database accounts.
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    return None
+
+class ServerPasswordUser(UserMixin):
+    id = 'server-owner'
+    username = 'admin'
+    role = 'admin'
+
+@login_manager.request_loader
+def load_server_password(req):
+    expected = os.environ.get('TYDESK_PASSWORD', '')
+    header = req.headers.get('Authorization', '')
+    if len(expected) >= 16 and header.startswith('Bearer ') and secrets.compare_digest(header[7:].encode('utf-8'), expected.encode('utf-8')):
+        return ServerPasswordUser()
+    return None
+
+@login_manager.unauthorized_handler
+def unauthorized():
+    if request.path.startswith('/api/'):
+        return jsonify({'error': 'Server password required'}), 401
+    return redirect(url_for('index'))
 
 def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not current_user.is_authenticated or current_user.role != 'admin':
-            return jsonify({'error': 'Admin access required'}), 403
+            return unauthorized()
         return f(*args, **kwargs)
     return decorated_function
 
 with app.app_context():
     db.create_all()
-    
-    if not User.query.filter_by(username='admin').first():
-        admin = User(username='admin', role='admin')
-        admin.set_password('admin')
-        db.session.add(admin)
-        db.session.commit()
-        logger.info("Created default admin user with password 'admin'")
 
 @app.route('/')
 def index():
-    if 'user' in session:
-        return redirect(url_for('dashboard'))
-    return render_template('login.html')
+    return render_template('index.html', durable_devices=False)
 
 @app.route('/dashboard')
 @login_required
@@ -173,30 +185,13 @@ def dashboard():
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    if request.method == 'GET':
-        return render_template('login.html')
-    
-    username = request.form.get('username')
-    password = request.form.get('password')
-    
-    user = User.query.filter_by(username=username).first()
-    
-    if user and user.check_password(password):
-        login_user(user)
-        session['user'] = username
-        flash('Logged in successfully!', 'success')
-        return redirect(url_for('dashboard'))
-    
-    flash('Invalid username or password', 'error')
-    return render_template('login.html')
+    return redirect(url_for('index'), code=303)
 
 @app.route('/logout')
-@login_required
 def logout():
     logout_user()
     session.pop('user', None)
-    flash('Logged out successfully', 'info')
-    return redirect(url_for('login'))
+    return redirect(url_for('index'))
 
 @app.route('/api/devices', methods=['GET'])
 @login_required
@@ -720,5 +715,5 @@ if __name__ == '__main__':
     cleanup_thread.start()
     
     print("Starting server at http://localhost:5000")
-    print("Admin login: username=admin, password=admin")
+    print("Dashboard authentication: server password")
     socketio.run(app, host='0.0.0.0', port=5000, debug=True, allow_unsafe_werkzeug=True)
