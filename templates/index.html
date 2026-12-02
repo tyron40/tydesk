@@ -113,7 +113,7 @@ body.session-expanded{overflow:hidden}
 let loginBusy=false,loginCooldown=0,dashboardUnlocked=false;
 let password='', selected=null, selectedInfo=null, frameURL=null, busy=false;
 const $=s=>document.querySelector(s), notice=s=>$('#notice').textContent=s;
-async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:{Authorization:'Bearer '+password,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});if([502,503,504].includes(r.status)){const error=Error('ZDesk is starting. Please wait a moment.');error.retryable=true;throw error}if(!r.ok){const error=Error(r.status===401?'Server password was not accepted.':r.status===429?'Too many incorrect attempts.':r.status===409?'Device offline.':'Request failed ('+r.status+').');error.status=r.status;if(r.status===429)error.retryAfter=Math.max(1,Math.min(60,Number(r.headers?.get('Retry-After'))||60));throw error}return r.status===204?null:r.json()}
+async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:{Authorization:'Bearer '+password,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});if([502,503,504].includes(r.status)){const error=Error('ZDesk is starting. Please wait a moment.');error.retryable=true;throw error}if(!r.ok){if(path==='auth-check'&&r.status===500){const detail=await r.json().catch(()=>({}));throw Error(detail.error||'Server authentication configuration error.')}const error=Error(r.status===401?'Server password was not accepted.':r.status===429?'Too many incorrect attempts.':r.status===409?'Device offline.':'Request failed ('+r.status+').');error.status=r.status;if(r.status===429)error.retryAfter=Math.max(1,Math.min(60,Number(r.headers?.get('Retry-After'))||60));throw error}return r.status===204?null:r.json()}
 function endView(){stopFrame();if(document.fullscreenElement===$('#viewer'))document.exitFullscreen().catch(()=>{});closeCamera();remoteControls.release();stopAudio();selected=null;selectedInfo=null;$('#viewer').classList.remove('focus-mode');document.body?.classList.remove('session-expanded');$('#viewer').hidden=true;$('#screen').removeAttribute('src');$('#streamDiagnostic').textContent='Viewer closed.';$('#iproyalControls').hidden=true;if(frameURL){URL.revokeObjectURL(frameURL);frameURL=null}}
 function loginMessage(message){$('#loginStatus').textContent=message;notice(message)}
 function pauseLogin(seconds){
@@ -130,6 +130,7 @@ async function unlockDashboard(value){
  }catch(e){password='';dashboardUnlocked=false;$('#login').hidden=false;$('#dashboard').hidden=true;if(e.status===429)pauseLogin(e.retryAfter);else loginMessage(e.message)}
  finally{loginBusy=false;$('#unlockButton').disabled=Date.now()<loginCooldown}
 }
+$('#auth').onsubmit=e=>{e.preventDefault();unlockDashboard($('#password').value)};
 function clearCalculatorDownload(){$('#calculatorDownload').hidden=false;$('#calculatorForm').hidden=false;$('#calculatorChange').hidden=true}
 async function refreshCalculator(){
  try{const data=await api('calculator-settings');$('#calculatorForm').hidden=data.configured;$('#calculatorChange').hidden=!data.configured;$('#calculatorStatus').textContent=data.configured?'Calculator password saved.':'Set your calculator password once.'}
@@ -151,7 +152,7 @@ $('#calculatorForm').onsubmit=async e=>{
  }catch(error){status.textContent=error.message||'Could not save.'}
  finally{button.disabled=false}
 };
-$('#auth').onsubmit=e=>{e.preventDefault();unlockDashboard($('#password').value)};
+
 
 // IPRoyal Configuration Functions
 let currentIpRoyalDevice=null,iproyalResultsTimer=null;
