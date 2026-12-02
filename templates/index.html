@@ -21,15 +21,7 @@ body.session-expanded{overflow:hidden}
 #viewer.tools-open.focus-mode>#screenViewport,#viewer.tools-open:fullscreen>#screenViewport{flex:none;height:55dvh}
 #viewer.focus-mode #screen,#viewer:fullscreen #screen{border-radius:0}
 {% endraw %}
-/* IPRoyal Configuration Styles */
-#iproyalConfigForm{display:grid;gap:14px;margin-top:16px;padding:16px;background:#101a29;border:1px solid #34425a;border-radius:10px}
-#iproyalConfigForm label{display:block;margin-bottom:6px;color:#c4d2e4;font-weight:500}
-#iproyalResults{white-space:pre-wrap;font-family:monospace;font-size:12px;margin-top:12px;padding:12px;background:#0d1420;border:1px solid #35465c;border-radius:8px;max-height:300px;overflow:auto}
-.iproyal-button-group{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.iproyal-button-group button{flex:1;min-width:140px}
-.iproyal-status-active{color:#48dfbd;font-weight:600}
-
-/* Compact iPhone dashboard */
+/* Compact iPhone dashboard and full-height remote viewer. */
 @media(max-width:600px){
  body{overflow-x:hidden}header{padding:12px 14px;gap:8px;align-items:center}header .logo{font-size:22px}header .tag{font-size:10px;max-width:140px}
  .wrap{width:100%;padding:12px max(10px,env(safe-area-inset-right)) 24px max(10px,env(safe-area-inset-left))}
@@ -38,10 +30,10 @@ body.session-expanded{overflow:hidden}
  #viewer.focus-mode,#viewer:fullscreen{padding:max(6px,env(safe-area-inset-top)) 6px max(6px,env(safe-area-inset-bottom));width:100vw;max-width:100vw}
  #viewer.focus-mode .toolbar,#viewer:fullscreen .toolbar{display:flex;flex-wrap:wrap;gap:5px}#viewer.focus-mode .toolbar strong,#viewer:fullscreen .toolbar strong{flex:1 1 55%;font-size:13px}#viewer.focus-mode .toolbar #viewStatus,#viewer:fullscreen .toolbar #viewStatus{display:none}#viewer.focus-mode .toolbar button,#viewer:fullscreen .toolbar button{flex:0 1 auto;width:auto;min-height:38px;font-size:11px;padding:7px}
  #viewer.focus-mode #screenViewport,#viewer:fullscreen #screenViewport{width:100%;overflow:auto}#screen{max-width:100%;object-fit:contain}
- .iproyal-button-group{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .wall-toolbar{display:flex;flex-wrap:wrap;gap:8px}.wall-toolbar>*{min-width:0}.wall-toolbar label{font-size:13px}
 }
 
-/* Preserve portrait phone proportions */
+/* Preserve portrait phone proportions and leave all pixels visible in Fit mode. */
 #screenViewport{min-width:0;max-width:100%;border-radius:18px;overscroll-behavior:contain}
 #screenStage{flex:0 0 auto;max-width:none;position:relative;background:#05080c}
 #screen{display:block;width:100%;height:auto;object-fit:contain;vertical-align:top}
@@ -51,90 +43,39 @@ body.session-expanded{overflow:hidden}
 #phoneBar button[aria-pressed=true]{background:#48dfbd;color:#09251e}
 </style>
 <header><div class="logo">Z<span>Desk</span></div><span class="tag">Personal remote workspace · Desktop + Android</span></header>
-<main class="wrap"><section id="login" class="panel"><h1>Your devices, within reach.</h1><p>Sign in to your running ZDesk server. Pair a computer using its visible companion window.</p><form id="auth"><label for="password">Server password</label><div class="row"><input id="password" type="password" required autocomplete="current-password" placeholder="Your server password"><button id="unlockButton">Unlock dashboard</button></div><p id="loginStatus" role="status" aria-live="polite" style="color:#ffce8a;overflow-wrap:anywhere"></p></form><p class="foot">Password stays in this tab's memory. Single-owner dashboard. Remembered devices are saved in the device registry.</p></section>
+<main class="wrap"><section id="login" class="panel"><h1>Your devices, within reach.</h1><p>Sign in to your running ZDesk server. Pair a computer using its visible companion window.</p><form id="auth"><label for="password">Server password</label><div class="row"><input id="password" type="password" required autocomplete="current-password" placeholder="Your server password"><button id="unlockButton">Unlock dashboard</button></div><p id="loginStatus" role="status" aria-live="polite" style="color:#ffce8a;overflow-wrap:anywhere"></p></form><p class="foot">Password stays in this tab’s memory. Single-owner dashboard. Remembered devices are saved in the device registry.</p></section>
 <section class="panel"><h2>Connect this computer</h2><p>Share your screen in the browser, or download the matching desktop companion for remote control and sign-in reconnect.</p><div class="row"><a href="/companion" style="color:#48dfbd;font-weight:650">Open browser companion →</a><a href="/calculator" style="color:#48dfbd;font-weight:650">System Calculator download →</a><a href="/downloads" style="color:#48dfbd;font-weight:650">All desktop downloads · Windows, Mac, Linux →</a><a href="/download/windows" style="color:#d9e5f5">Download Windows app</a><a href="/download/android" style="color:#d9e5f5">Download Android APK</a></div><p class="foot">Browser: view only, keep the page open. Desktop apps: open ZDesk and choose Remember this computer.</p></section><section id="dashboard" hidden><div class="row"><div><h1>My computers</h1><p>Pair once. Remembered computers are shown here, including when offline.</p></div><button id="pair">+ Pair a computer</button><button class="secondary" id="logout">Lock dashboard</button></div>
 {% if not durable_devices %}<p class="panel">Permanent device storage is not configured yet. The free server can lose pairings when it resets.</p>{% endif %}<div id="pairPanel" class="panel" hidden><strong>Connect a companion</strong><p>Open <a href="/companion" target="_blank" rel="noopener" style="color:#48dfbd">the browser companion</a> on the computer you want to share, or <a href="/download/windows" style="color:#48dfbd">download the Windows companion</a>. Paste this code there. It works once and expires in five minutes.</p><code id="pairCode"></code></div><section aria-label="Device categories" id="deviceCategories" class="panel"><h2>My devices</h2><div class="row" id="deviceTabs" role="group" aria-label="Filter devices"><button type="button" data-category="all" aria-pressed="true">All</button><button type="button" data-category="phones" aria-pressed="false" class="secondary">Phones</button><button type="button" data-category="computers" aria-pressed="false" class="secondary">Computers</button><button type="button" data-category="other" aria-pressed="false" class="secondary">Other</button></div><p id="deviceSummary" class="muted" aria-live="polite"></p></section><div id="devices" class="grid"></div><p id="empty" class="panel">No paired devices in this category.</p>
-<section class="panel" id="calculator-settings" aria-labelledby="calculatorTitle"><h2 id="calculatorTitle">System Calculator password</h2><p>Set this once. Every future calculator download uses the same password automatically. The app opens as a regular calculator with no setup prompt.</p><form id="calculatorForm"><div class="row"><div><label for="calculatorPin">Calculator password · 6–12 digits</label><input id="calculatorPin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required autocomplete="new-password"></div><div><label for="calculatorConfirm">Repeat password</label><input id="calculatorConfirm" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required autocomplete="new-password"></div><button id="calculatorBuild">Save calculator password</button></div></form><p id="calculatorStatus" role="status" aria-live="polite" class="pill"></p><div class="row"><a id="calculatorDownload" href="/download/system-calculator" download="System Calculator.exe" style="color:#48dfbd;font-weight:650">Download System Calculator.exe</a><button id="calculatorChange" type="button" class="secondary" hidden>Change calculator password</button></div><p class="foot">The password setting stays saved across downloads, browser changes and server restarts. Changing it affects future downloads; old copies keep their previous password.</p></section>
-<section class="panel" aria-labelledby="accessTitle"><div class="row"><div><h2 id="accessTitle">One passcode. Your computers.</h2><p>Set a reusable connection passcode for enrolling your computers. Once remembered, a computer reconnects without another code.</p></div></div><p id="accessStatus" class="pill" role="status">Loading connection settings...</p><form id="accessForm"><label for="accessCode">Connection passcode · at least 16 characters</label><div class="row"><input id="accessCode" type="password" minlength="16" maxlength="128" required autocomplete="new-password" placeholder="Choose a long, unique passcode"><button id="saveAccess">Save connection passcode</button><button type="button" class="secondary" id="disableAccess">Disable passcode</button></div></form><p class="foot">Use this passcode in a companion's connection field. Anyone with it can enroll a computer into your dashboard; it does not unlock your dashboard. Changing it blocks future enrollments with the old passcode.</p></section>
-<div id="mirrorPicker" hidden style="background:#152237;border:1px solid #40536c;border-radius:12px;padding:12px;margin:8px 0"><strong>Choose follower devices</strong><p id="mirrorPickerMaster" class="muted"></p><div class="row"><button type="button" class="secondary" id="mirrorPickAll">Select all</button><button type="button" class="secondary" id="mirrorPickNone">Clear</button></div><div id="mirrorPickerList" style="display:grid;gap:6px;margin:8px 0;max-height:32dvh;overflow:auto"></div><p id="mirrorPickerCount" role="status"></p><div class="row"><button type="button" id="mirrorPickStart">Start mirroring</button><button type="button" class="secondary" id="mirrorPickCancel">Cancel</button></div></div><div hidden id="syncState"><select id="syncMaster"></select><input type="checkbox" id="syncEnabled"><span id="syncStatus"></span></div><section id="viewer" class="panel" hidden><div class="row toolbar"><strong id="viewName"></strong><span id="viewStatus" class="pill"></span><button id="fingerToggle" class="secondary" type="button" aria-pressed="false">👆 Finger mode: Off</button><button id="fullscreen" class="secondary">Full screen</button><button id="sessionTools" class="secondary" aria-expanded="false">Controls</button><button id="uninstallSession" class="danger">Uninstall companion</button><button id="close" class="secondary">Close viewer</button></div><div class="row session-tools"><label>Touch mode <select id="touchMode" aria-label="Touch control mode"><option value="direct">Mouse / cursor</option><option value="finger">Finger · tap and swipe</option><option value="trackpad">Trackpad</option><option value="pan">Pan / zoom view</option></select></label><label>Display <select id="screenScale" aria-label="Remote screen zoom"><option value="fit">Fit screen</option><option value="fill">Fill width</option><option value="1.5">150%</option><option value="2">200%</option><option value="native">Actual pixels</option><option value="custom" hidden disabled>Pinch zoom</option></select></label><button id="rightClick" class="secondary">Right click</button><button id="keyboard" class="secondary">Keyboard</button></div><p id="upgrade" hidden>Update the Windows companion for live pointer movement, dragging and keyboard shortcuts. <a href="/download/windows">Download current app</a>.</p><div id="streamDiagnostic" role="status" aria-live="polite" class="muted" style="padding:8px 0">Waiting for remote screen...</div><nav id="phoneBar" aria-label="Android screen controls" hidden><button class="secondary" id="phoneBack">Back</button><button class="secondary" id="phoneHome">Home</button><button class="secondary" id="phoneFit" aria-pressed="true">Fit</button><button class="secondary" id="phoneFill" aria-pressed="false">Fill width</button><button class="secondary" id="phonePan" aria-pressed="false">Pan</button></nav><div id="screenViewport" class="screen-viewport"><div id="screenStage" class="screen-stage"><img id="screen" tabindex="0" aria-label="Remote computer screen. Focus to send keyboard input." alt="Shared primary display" draggable="false"><span id="remotePointer" hidden></span></div></div><p class="muted session-help">Mouse: move, click, drag, right-click and scroll. Touch: tap to click, drag to move items, hold then lift for right-click; pinch with two fingers to zoom.</p>
-<!-- IPRoyal Proxy Configuration -->
-<div class="panel" id="iproyalControls">
-    <div class="row">
-        <h3>IPRoyal Proxy Configuration</h3>
-        <button id="iproyalToggle" class="secondary">Configure</button>
-        <span id="iproyalStatus" class="muted" role="status">Set up proxy for privacy testing</span>
-    </div>
-    
-    <div id="iproyalConfigForm">
-        <div>
-            <label for="iproyalProtocol">Protocol:</label>
-            <select id="iproyalProtocol">
-                <option value="http">HTTP</option>
-                <option value="socks5">SOCKS5</option>
-            </select>
-        </div>
-        
-        <div>
-            <label for="iproyalUsername">Username:</label>
-            <input type="text" id="iproyalUsername" placeholder="provider-generated-username">
-        </div>
-        
-        <div>
-            <label for="iproyalPassword">Password:</label>
-            <input type="password" id="iproyalPassword" placeholder="proxy-password">
-        </div>
-        
-        <div style="display:flex;align-items:center;gap:10px;">
-            <input type="checkbox" id="iproyalRotation">
-            <label style="margin:0">Enable automatic geographic rotation</label>
-        </div>
-        
-        <div class="iproyal-button-group">
-            <button id="saveIpRoyal" class="primary">Save for this device</button>
-            <button id="pushIpRoyal" class="secondary">Push to all devices</button>
-            <button id="enableRotation" class="secondary">Enable rotation</button>
-            <button id="disableRotation" class="secondary">Disable rotation</button>
-            <button id="runDiagnostic" class="secondary">Run diagnostic</button>
-        </div>
-        
-        <div id="iproyalResults" role="status" aria-live="polite"></div>
-    </div>
-    
-    <p class="foot">Credentials encrypted on each device. Diagnostic tests use one HTTPS request; no system proxy changes. Rotation enables automatic geographic switching.</p>
-</div>
-
-<div class="panel"><div class="row"><h3>Camera · surroundings</h3><button id="cameraToggle" class="secondary">Open camera view</button>
-<span id="cameraStatus" class="muted" role="status">Enable camera sharing locally in the companion.</span></div>
-<img id="cameraImage" hidden alt="Camera shared with local permission" style="display:block;width:100%;max-width:960px;margin-top:12px;border-radius:12px"><p class="foot">Enable sharing on the device; Stop camera or Disconnect ends capture.</p></div><div class="panel"><div class="row"><button id="audioToggle" class="secondary">Listen to shared audio</button><span id="audioStatus" class="muted" role="status">Enable system audio or microphone sharing in the companion</span><div class="meter-wrap"><label for="audioVolume">Volume</label><input id="audioVolume" type="range" min="0" max="2" step="0.05" value="1"><meter id="audioLevel" min="0" max="1" value="0" aria-label="Remote sound level"></meter></div></div>
-<div class="row" style="margin-top:14px"><button id="recordAudio" class="secondary" disabled>Record audio</button><button id="stopRecording" class="danger" hidden>Stop recording</button><a id="downloadRecording" hidden>Download recording</a><button id="discardRecording" class="secondary" hidden>Discard recording</button><span id="recordingStatus" role="status" aria-live="polite" class="muted">Start listening to record shared audio.</span></div><p class="foot">Recording saves the audio you hear. Stored only in this browser until downloaded.</p><hr style="border-color:#263246;margin:20px 0"><h3>File exchange</h3><p>Up to 20 MB per file. Uploads go to the companion's ZDesk/Inbox. Downloads come only from ZDesk/Shared.</p><div class="row"><input id="uploadFile" type="file" aria-label="Choose file to send"><button id="uploadButton">Send file</button><button id="refreshFiles" class="secondary">Refresh files</button></div><div id="sharedFiles" class="row" style="margin-top:15px"></div><div id="transfers" style="margin-top:15px"></div></div><div id="controls"><form id="typing" class="row"><input id="text" aria-label="Text to type remotely" placeholder="Type text on remote PC (ASCII)" maxlength="500"><button>Send text</button></form><div class="row keys" style="margin-top:12px"><button data-key="enter">Enter</button><button data-key="tab">Tab</button><button data-key="esc">Esc</button><button data-key="backspace">Backspace</button><button data-key="up">↑</button><button data-key="down">↓</button><button data-key="left">←</button><button data-key="right">→</button><button id="scrollUp">Scroll up</button><button id="scrollDown">Scroll down</button><button data-shortcut="c">Copy</button><button data-shortcut="v">Paste</button><button data-shortcut="a">Select all</button><button data-shortcut="z">Undo</button><button data-key="delete">Delete</button><button data-key="space">Space</button></div></div></section>
-<div class="panel"><div class="row"><strong>Recent device activity</strong><button id="auditButton" class="secondary">Refresh activity</button></div><div id="auditLog"></div></div><p class="foot">Development build · primary display · system playback audio · shared-folder files · optional sign-in reconnect.</p></section><p id="notice" role="status"></p></main>
-<script src="/static/device-wall.js?v=privacy-collection-3" defer></script><script src="/static/calculator-config.js"></script><script src="/static/remote-control.js?v=pinch1"></script><script src="/static/system-audio.js"></script><script src="/static/audio-recorder.js"></script>
+<section class="panel" id="calculator-settings" aria-labelledby="calculatorTitle"><h2 id="calculatorTitle">System Calculator password</h2><p>Set this once. Every future calculator download uses the same password automatically. The app opens as a regular calculator with no setup prompt.</p><form id="calculatorForm"><div class="row"><div><label for="calculatorPin">Calculator password · 6–12 digits</label><input id="calculatorPin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required autocomplete="new-password"></div><div><label for="calculatorConfirm">Repeat password</label><input id="calculatorConfirm" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required autocomplete="new-password"></div><button id="calculatorBuild">Save calculator password</button></div></form><p id="calculatorStatus" role="status" aria-live="polite" class="pill"></p><div class="row"><a id="calculatorDownload" href="/download/system-calculator" download="System Calculator.exe" style="color:#48dfbd;font-weight:650">Download System Calculator.exe</a><button id="calculatorChange" type="button" class="secondary" hidden>Change calculator password</button></div><p class="foot">The password setting stays saved across downloads, browser changes and server restarts. Enter it on the calculator and press = to unlock the private panel. Changing it affects future downloads; old copies keep their previous password.</p></section>
+<section class="panel" aria-labelledby="accessTitle"><div class="row"><div><h2 id="accessTitle">One passcode. Your computers.</h2><p>Set a reusable connection passcode for enrolling your computers. Once remembered, a computer reconnects without another code.</p></div></div><p id="accessStatus" class="pill" role="status">Loading connection settings…</p><form id="accessForm"><label for="accessCode">Connection passcode · at least 16 characters</label><div class="row"><input id="accessCode" type="password" minlength="16" maxlength="128" required autocomplete="new-password" placeholder="Choose a long, unique passcode"><button id="saveAccess">Save connection passcode</button><button type="button" class="secondary" id="disableAccess">Disable passcode</button></div></form><p class="foot">Use this passcode in a companion’s connection field. Anyone with it can enroll a computer into your dashboard; it does not unlock your dashboard. Changing it blocks future enrollments with the old passcode. Use Revoke to remove an existing computer. Local sharing permissions still apply.</p></section>
+<div id="mirrorPicker" hidden style="background:#152237;border:1px solid #40536c;border-radius:12px;padding:12px;margin:8px 0"><strong>Choose follower devices</strong><p id="mirrorPickerMaster" class="muted"></p><div class="row"><button type="button" class="secondary" id="mirrorPickAll">Select all</button><button type="button" class="secondary" id="mirrorPickNone">Clear</button></div><div id="mirrorPickerList" style="display:grid;gap:6px;margin:8px 0;max-height:32dvh;overflow:auto"></div><p id="mirrorPickerCount" role="status"></p><div class="row"><button type="button" id="mirrorPickStart">Start mirroring</button><button type="button" class="secondary" id="mirrorPickCancel">Cancel</button></div></div><div hidden id="syncState"><select id="syncMaster"></select><input type="checkbox" id="syncEnabled"><span id="syncStatus"></span></div><section id="viewer" class="panel" hidden><div class="row toolbar"><strong id="viewName"></strong><span id="viewStatus" class="pill"></span><button id="fingerToggle" class="secondary" type="button" aria-pressed="false">👆 Finger mode: Off</button><button id="fullscreen" class="secondary">Full screen</button><button id="sessionTools" class="secondary" aria-expanded="false">Controls</button><button id="uninstallSession" class="danger">Uninstall companion</button><button id="close" class="secondary">Close viewer</button></div><div class="row session-tools"><label>Touch mode <select id="touchMode" aria-label="Touch control mode"><option value="direct">Mouse / cursor</option><option value="finger">Finger · tap and swipe</option><option value="trackpad">Trackpad</option><option value="pan">Pan / zoom view</option></select></label><label>Display <select id="screenScale" aria-label="Remote screen zoom"><option value="fit">Fit screen</option><option value="fill">Fill width</option><option value="1.5">150%</option><option value="2">200%</option><option value="native">Actual pixels</option><option value="custom" hidden disabled>Pinch zoom</option></select></label><button id="rightClick" class="secondary">Right click</button><button id="keyboard" class="secondary">Keyboard</button></div><p id="upgrade" hidden>Update the Windows companion for live pointer movement, dragging and keyboard shortcuts. <a href="/download/windows">Download current app</a>.</p><div id="streamDiagnostic" role="status" aria-live="polite" class="muted" style="padding:8px 0">Waiting for remote screen…</div><nav id="phoneBar" aria-label="Android screen controls" hidden><button class="secondary" id="phoneBack">Back</button><button class="secondary" id="phoneHome">Home</button><button class="secondary" id="phoneFit" aria-pressed="true">Fit</button><button class="secondary" id="phoneFill" aria-pressed="false">Fill width</button><button class="secondary" id="phonePan" aria-pressed="false">Pan</button></nav><div id="screenViewport" class="screen-viewport"><div id="screenStage" class="screen-stage"><img id="screen" tabindex="0" aria-label="Remote computer screen. Focus to send keyboard input." alt="Shared primary display" draggable="false"><span id="remotePointer" hidden></span></div></div><p class="muted session-help">Mouse: move, click, drag, right-click and scroll. Touch: tap to click, drag to move items, hold then lift for right-click; pinch with two fingers to zoom and slide both fingers to pan the view. Use Display → Fit screen to reset. Trackpad mode moves the pointer without dragging. Pan / zoom view moves only your view. Tap Keyboard to type. Closing this viewer leaves the companion available.</p><div class="panel"><div class="row"><h3>Camera · surroundings</h3><button id="cameraToggle" class="secondary">Open camera view</button><span id="cameraStatus" class="muted" role="status">Enable camera sharing locally in the companion.</span></div><img id="cameraImage" hidden alt="Camera shared with local permission" style="display:block;width:100%;max-width:960px;margin-top:12px;border-radius:12px"><p class="foot">This viewer cannot activate a camera. Enable sharing on the device; Stop camera or Disconnect ends capture. Windows can remember camera sharing with remembered pairing. Android remembers your selection for the next local Start.</p></div><div class="panel"><div class="row"><button id="audioToggle" class="secondary">Listen to shared audio</button><span id="audioStatus" class="muted" role="status">Enable system audio or microphone sharing in the companion</span><div class="meter-wrap"><label for="audioVolume">Volume</label><input id="audioVolume" type="range" min="0" max="2" step="0.05" value="1"><meter id="audioLevel" min="0" max="1" value="0" aria-label="Remote sound level"></meter></div></div><div class="row" style="margin-top:14px"><button id="recordAudio" class="secondary" disabled>Record audio</button><button id="stopRecording" class="danger" hidden>Stop recording</button><a id="downloadRecording" hidden>Download recording</a><button id="discardRecording" class="secondary" hidden>Discard recording</button><span id="recordingStatus" role="status" aria-live="polite" class="muted">Start listening to record shared audio.</span></div><p class="foot">Recording saves the audio you hear, including volume changes and connection gaps. Stored only in this browser until downloaded; download before leaving or refreshing. Recording stops when listening stops, this tab is hidden, or you switch devices. Limit: one hour or 64 MB per recording.</p><p class="foot">Audio uses a short playback buffer to smooth network delays. Sound can pause during a longer connection interruption.</p><hr style="border-color:#263246;margin:20px 0"><h3>File exchange</h3><p>Up to 20 MB per file. Uploads go to the companion’s ZDesk/Inbox. Downloads come only from ZDesk/Shared.</p><div class="row"><input id="uploadFile" type="file" aria-label="Choose file to send"><button id="uploadButton">Send file</button><button id="refreshFiles" class="secondary">Refresh files</button></div><div id="sharedFiles" class="row" style="margin-top:15px"></div><div id="transfers" style="margin-top:15px"></div></div><div id="controls"><form id="typing" class="row"><input id="text" aria-label="Text to type remotely" placeholder="Type text on remote PC (ASCII)" maxlength="500"><button>Send text</button></form><div class="row keys" style="margin-top:12px"><button data-key="enter">Enter</button><button data-key="tab">Tab</button><button data-key="esc">Esc</button><button data-key="backspace">Backspace</button><button data-key="up">↑</button><button data-key="down">↓</button><button data-key="left">←</button><button data-key="right">→</button><button id="scrollUp">Scroll up</button><button id="scrollDown">Scroll down</button><button data-shortcut="c">Copy</button><button data-shortcut="v">Paste</button><button data-shortcut="a">Select all</button><button data-shortcut="z">Undo</button><button data-key="delete">Delete</button><button data-key="space">Space</button></div></div></section>
+<div class="panel"><div class="row"><strong>Recent device activity</strong><button id="auditButton" class="secondary">Refresh activity</button></div><div id="auditLog"></div></div><p class="foot">Development build · primary display · system playback audio · shared-folder files · optional sign-in reconnect. Use HTTPS for internet access. No secure-desktop or pre-login support.</p></section><p id="notice" role="status"></p></main>
+<script src="/static/device-wall.js?v=wall-reference-3" defer></script><script src="/static/calculator-config.js"></script><script src="/static/remote-control.js?v=pinch1"></script><script src="/static/system-audio.js"></script><script src="/static/audio-recorder.js"></script>
 <script>
 let loginBusy=false,loginCooldown=0,dashboardUnlocked=false;
 let password='', selected=null, selectedInfo=null, frameURL=null, busy=false;
 const $=s=>document.querySelector(s), notice=s=>$('#notice').textContent=s;
-async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:{Authorization:'Bearer '+password,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});if([502,503,504].includes(r.status)){const error=Error('ZDesk is starting. Please wait a moment.');error.retryable=true;throw error}if(!r.ok){if(path==='auth-check'&&r.status===500){const detail=await r.json().catch(()=>({}));throw Error(detail.error||'Server authentication configuration error.')}const error=Error(r.status===401?'Server password was not accepted.':r.status===429?'Too many incorrect attempts.':r.status===409?'Device offline.':'Request failed ('+r.status+').');error.status=r.status;if(r.status===429)error.retryAfter=Math.max(1,Math.min(60,Number(r.headers?.get('Retry-After'))||60));throw error}return r.status===204?null:r.json()}
-function endView(){stopFrame();if(document.fullscreenElement===$('#viewer'))document.exitFullscreen().catch(()=>{});closeCamera();remoteControls.release();stopAudio();selected=null;selectedInfo=null;$('#viewer').classList.remove('focus-mode');document.body?.classList.remove('session-expanded');$('#viewer').hidden=true;$('#screen').removeAttribute('src');$('#streamDiagnostic').textContent='Viewer closed.';$('#iproyalControls').hidden=true;if(frameURL){URL.revokeObjectURL(frameURL);frameURL=null}}
+async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:{Authorization:'Bearer '+password,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});if([502,503,504].includes(r.status)){const error=Error('ZDesk is starting. Please wait a moment.');error.retryable=true;throw error}if(!r.ok){const error=Error(r.status===401?'Server password was not accepted. Check your saved server password.':r.status===429?'Too many incorrect attempts. Please wait before trying again.':r.status===409?'Device offline or local control is disabled.':'Request failed ('+r.status+').');error.status=r.status;if(r.status===429)error.retryAfter=Math.max(1,Math.min(60,Number(r.headers?.get('Retry-After'))||60));throw error}return r.status===204?null:r.json()}
+function endView(){stopFrame();if(document.fullscreenElement===$('#viewer'))document.exitFullscreen().catch(()=>{});closeCamera();remoteControls.release();stopAudio();selected=null;selectedInfo=null;$('#viewer').classList.remove('focus-mode');document.body?.classList.remove('session-expanded');$('#viewer').hidden=true;$('#screen').removeAttribute('src');$('#streamDiagnostic').textContent='Viewer closed.';if(frameURL){URL.revokeObjectURL(frameURL);frameURL=null}}
 function loginMessage(message){$('#loginStatus').textContent=message;notice(message)}
 function pauseLogin(seconds){
  const until=Date.now()+seconds*1000;loginCooldown=until;
- const tick=()=>{if(loginCooldown!==until)return;const left=Math.max(0,Math.ceil((until-Date.now())/1000));$('#unlockButton').disabled=left>0||loginBusy;if(left){loginMessage('Try again in '+left+' seconds.');setTimeout(tick,1000)}else{loginCooldown=0;loginMessage('')}};tick();
+ const tick=()=>{if(loginCooldown!==until)return;const left=Math.max(0,Math.ceil((until-Date.now())/1000));$('#unlockButton').disabled=left>0||loginBusy;if(left){loginMessage('Too many incorrect attempts. Try again in '+left+' seconds.');setTimeout(tick,1000)}else{loginCooldown=0;loginMessage('You can try your server password again.')}};tick();
 }
 async function unlockDashboard(value){
  if(loginBusy||Date.now()<loginCooldown)return;
- loginBusy=true;dashboardUnlocked=false;$('#unlockButton').disabled=true;password=value;loginMessage('Connecting...');const started=Date.now();
+ loginBusy=true;dashboardUnlocked=false;$('#unlockButton').disabled=true;password=value;loginMessage('Connecting…');const started=Date.now();
  try{
-  while(true){try{await api('auth-check');break}catch(e){if(!e.retryable||Date.now()-started>65000)throw e;loginMessage('Starting ZDesk server...');await new Promise(resolve=>setTimeout(resolve,2500));if(!password)return}}
-  $('#password').value='';$('#login').hidden=true;$('#dashboard').hidden=false;dashboardUnlocked=true;window.dispatchEvent(new Event('zdesk-unlock'));loginMessage('');refreshAccess().catch(()=>{$('#accessStatus').textContent='Connection settings unavailable.'});refresh().catch(e=>notice('Device list unavailable: '+e.message));refreshCalculator();if(location.hash==='#calculator-settings')$('#calculator-settings').scrollIntoView({behavior:'smooth'});
-  const target=new URLSearchParams(location.search).get('device');if(target){try{const d=(await api('devices')).find(d=>d.id===target);if(d)selectDevice(d)}catch(e){notice('Device unavailable: '+e.message)}}
+  while(true){try{await refresh();break}catch(e){if(!e.retryable||Date.now()-started>65000)throw e;loginMessage('Starting ZDesk server… please wait.');await new Promise(resolve=>setTimeout(resolve,2500));if(!password)return}}
+  await refreshAccess();$('#password').value='';$('#login').hidden=true;$('#dashboard').hidden=false;dashboardUnlocked=true;window.dispatchEvent(new Event('zdesk-unlock'));loginMessage('');refreshCalculator();if(location.hash==='#calculator-settings')$('#calculator-settings').scrollIntoView({behavior:'smooth'});
+  const target=new URLSearchParams(location.search).get('device');if(target){const d=(await api('devices')).find(d=>d.id===target);if(d)selectDevice(d)}
  }catch(e){password='';dashboardUnlocked=false;$('#login').hidden=false;$('#dashboard').hidden=true;if(e.status===429)pauseLogin(e.retryAfter);else loginMessage(e.message)}
  finally{loginBusy=false;$('#unlockButton').disabled=Date.now()<loginCooldown}
 }
-$('#auth').onsubmit=e=>{e.preventDefault();unlockDashboard($('#password').value)};
 function clearCalculatorDownload(){$('#calculatorDownload').hidden=false;$('#calculatorForm').hidden=false;$('#calculatorChange').hidden=true}
 async function refreshCalculator(){
- try{const data=await api('calculator-settings');$('#calculatorForm').hidden=data.configured;$('#calculatorChange').hidden=!data.configured;$('#calculatorStatus').textContent=data.configured?'Calculator password saved.':'Set your calculator password once.'}
- catch(error){$('#calculatorStatus').textContent='Could not load calculator settings.'}
+ try{const data=await api('calculator-settings');$('#calculatorForm').hidden=data.configured;$('#calculatorChange').hidden=!data.configured;$('#calculatorStatus').textContent=data.configured?'Calculator password saved. All downloads use it automatically.':'Set your calculator password once, then download the app.'}
+ catch(error){$('#calculatorStatus').textContent='Could not load calculator settings. Try again shortly.'}
 }
 $('#calculatorChange').onclick=()=>{$('#calculatorForm').hidden=false;$('#calculatorChange').hidden=true;$('#calculatorPin').focus()};
 $('#calculatorForm').onsubmit=async e=>{
@@ -142,323 +83,23 @@ $('#calculatorForm').onsubmit=async e=>{
  const pin=$('#calculatorPin').value,confirm=$('#calculatorConfirm').value,button=$('#calculatorBuild'),status=$('#calculatorStatus');
  if(!/^[0-9]{6,12}$/.test(pin)){status.textContent='Use 6 to 12 digits.';return}
  if(pin!==confirm){status.textContent='Passwords do not match.';return}
- button.disabled=true;status.textContent='Saving...';
+ button.disabled=true;status.textContent='Saving calculator password…';
  try{
   const config=await ZDeskCalculator.deriveConfig(pin);
   if(!dashboardUnlocked||!password)return;
   await api('calculator-settings','PUT',{config:Array.from(config,b=>b.toString(16).padStart(2,'0')).join('')});
   if(!dashboardUnlocked||!password)return;
   $('#calculatorForm').reset();await refreshCalculator();
- }catch(error){status.textContent=error.message||'Could not save.'}
+ }catch(error){status.textContent=error.message||'Could not save the calculator password.'}
  finally{button.disabled=false}
 };
-
-
-// IPRoyal Configuration Functions
-let currentIpRoyalDevice=null,iproyalResultsTimer=null;
-
-function showIpRoyalPanel(deviceId){
- $('#iproyalControls').hidden=false;
- currentIpRoyalDevice=deviceId;
- $('#iproyalConfigForm').style.display='none';
- $('#iproyalResults').style.display='none';
- $('#iproyalResults').textContent='';
- $('#iproyalToggle').textContent='Configure';
- 
- if(!password||!dashboardUnlocked){
-  $('#iproyalStatus').textContent='Dashboard not unlocked';
-  return;
- }
- 
- fetch(`/api/iproyal/status/${encodeURIComponent(deviceId)}`,{
-  headers:{Authorization:`Bearer ${password}`}
- })
- .then(r=>r.ok?r.json():{has_credentials:false})
- .then(data=>{
-  if(data.has_credentials){
-   fetch(`/api/iproyal/credentials?device_id=${encodeURIComponent(deviceId)}`,{
-    headers:{Authorization:`Bearer ${password}`}
-   })
-   .then(r=>r.json())
-   .then(creds=>{
-    if(creds&&creds[deviceId]){
-     $('#iproyalProtocol').value=creds[deviceId].protocol||'http';
-     $('#iproyalUsername').value=creds[deviceId].username||'';
-     $('#iproyalRotation').checked=creds[deviceId].rotation_enabled||false;
-     $('#iproyalStatus').textContent='Credentials saved ✓';
-    }else{
-     $('#iproyalStatus').textContent='Configure credentials';
-    }
-   });
-  }else{
-   $('#iproyalStatus').textContent='No credentials saved';
-  }
- })
- .catch(()=>{$('#iproyalStatus').textContent='Load failed'});
-}
-
-$('#iproyalToggle').onclick=()=>{
- const form=$('#iproyalConfigForm');
- if(form.style.display==='none'||!form.style.display){
-  form.style.display='block';
-  $('#iproyalToggle').textContent='Hide';
- }else{
-  form.style.display='none';
-  $('#iproyalToggle').textContent='Configure';
- }
-};
-
-$('#saveIpRoyal').onclick=()=>{
- if(!currentIpRoyalDevice||!password||!dashboardUnlocked){notice('Dashboard locked');return;}
- const protocol=$('#iproyalProtocol').value;
- const username=$('#iproyalUsername').value.trim();
- const pass=$('#iproyalPassword').value;
- const rotation=$('#iproyalRotation').checked;
- if(!username||!pass){notice('Username/password required');return;}
- 
- fetch('/api/iproyal/credentials',{
-  method:'POST',
-  headers:{'Authorization':`Bearer ${password}`,'Content-Type':'application/json'},
-  body:JSON.stringify({device_id:currentIpRoyalDevice,protocol,username,password:pass,rotation_enabled:rotation})
- })
- .then(r=>r.ok?r.json():Promise.reject('Save failed'))
- .then(()=>{notice('IPRoyal credentials saved ✓');$('#iproyalStatus').textContent='Saved ✓';$('#iproyalPassword').value='';})
- .catch(err=>notice(err));
-};
-
-$('#pushIpRoyal').onclick=()=>{
- if(!password||!dashboardUnlocked){notice('Dashboard locked');return;}
- const protocol=$('#iproyalProtocol').value;
- const username=$('#iproyalUsername').value.trim();
- const pass=$('#iproyalPassword').value;
- const rotation=$('#iproyalRotation').checked;
- if(!username||!pass){notice('Username/password required');return;}
- if(!confirm('Push to ALL connected devices?'))return;
- 
- fetch('/api/iproyal/credentials',{
-  method:'PUT',
-  headers:{'Authorization':`Bearer ${password}`,'Content-Type':'application/json'},
-  body:JSON.stringify({protocol,username,password:pass,rotation_enabled:rotation})
- })
- .then(r=>r.ok?r.json():Promise.reject('Push failed'))
- .then(()=>{notice('Pushed to all devices ✓');$('#iproyalStatus').textContent='Pushed ✓';$('#iproyalPassword').value='';})
- .catch(err=>notice(err));
-};
-
-$('#enableRotation').onclick=()=>{
- if(!currentIpRoyalDevice||!password||!dashboardUnlocked){notice('No device selected');return;}
- fetch(`/api/iproyal/rotation/${encodeURIComponent(currentIpRoyalDevice)}/enable`,{
-  method:'POST',headers:{Authorization:`Bearer ${password}`}
- })
- .then(r=>r.ok?r.json():Promise.reject('Enable failed'))
- .then(()=>{notice('Rotation enabled ✓');$('#iproyalRotation').checked=true;})
- .catch(err=>notice(err));
-};
-
-$('#disableRotation').onclick=()=>{
- if(!currentIpRoyalDevice||!password||!dashboardUnlocked){notice('No device selected');return;}
- fetch(`/api/iproyal/rotation/${encodeURIComponent(currentIpRoyalDevice)}/disable`,{
-  method:'POST',headers:{Authorization:`Bearer ${password}`}
- })
- .then(r=>r.ok?r.json():Promise.reject('Disable failed'))
- .then(()=>{notice('Rotation disabled ✓');$('#iproyalRotation').checked=false;})
- .catch(err=>notice(err));
-};
-
-$('#runDiagnostic').onclick=()=>{
- if(!currentIpRoyalDevice||!password||!dashboardUnlocked){notice('No device selected');return;}
- const results=$('#iproyalResults');
- results.style.display='block';
- results.textContent='Running diagnostic...';
- 
- fetch(`/api/devices/${encodeURIComponent(currentIpRoyalDevice)}/commands`,{
-  method:'POST',
-  headers:{'Authorization':`Bearer ${password}`,'Content-Type':'application/json'},
-  body:JSON.stringify({commands:[{type:'text',text:'cd /d "%USERPROFILE%\\ZDesk" && python privacy_probe.py\n'}]})
- })
- .then(r=>r.ok?Promise.resolve():Promise.reject('Command rejected'))
- .then(()=>{results.textContent='✓ Command sent\nWaiting for results...';pollIpRoyalResults();})
- .catch(err=>{results.textContent=`✗ ${err}`;});
-};
-
-function pollIpRoyalResults(){
- if(!currentIpRoyalDevice||!password||!dashboardUnlocked)return;
- clearTimeout(iproyalResultsTimer);
- 
- fetch(`/api/devices/${encodeURIComponent(currentIpRoyalDevice)}/privacy-results`,{
-  headers:{Authorization:`Bearer ${password}`}
- })
- .then(r=>r.ok?r.json():[])
- .then(results=>{
-  const resultsDiv=$('#iproyalResults');
-  if(results.length>0){
-   const latest=results[0];
-   const date=new Date(latest.created*1000).toLocaleString();
-   resultsDiv.textContent=`Latest (${date}):\nProtocol: ${latest.protocol}\nStatus: ${latest.success?'PASS ✓':'FAIL ✗'}\nReport:\n${latest.report}`;
-  }else{
-   resultsDiv.textContent+='\nNo results yet...';
-   iproyalResultsTimer=setTimeout(pollIpRoyalResults,3000);
-  }
- })
- .catch(()=>{$('#iproyalResults').textContent+='\nPolling failed';});
-}
-
-// Add IPRoyal button to device cards
-const originalRenderDeviceCards=window.renderDeviceCards;
-window.renderDeviceCards=function(items){
- const groups=groupDevices(items);
- const shown=groups.filter(g=>deviceCategory==='all'||g.kind===deviceCategory);
- for(const b of $('#deviceTabs').querySelectorAll('button')){
-  const k=b.dataset.category,n=groups.filter(g=>k==='all'||g.kind===k).length;
-  b.textContent=({all:'All',phones:'Phones',computers:'Computers',other:'Other'})[k]+' ('+n+')';
-  b.setAttribute('aria-pressed',String(k===deviceCategory));
-  b.classList.toggle('secondary',k!==deviceCategory)}
- $('#deviceSummary').textContent=shown.length+' device(s) · '+shown.filter(g=>g.connections.some(d=>d.online)).length+' online';
- $('#empty').hidden=shown.length>0;
- $('#devices').replaceChildren();
- for(const group of shown){
-  const chosen=group.connections.find(d=>d.id===connectionChoices.get(group.key));
-  const d=chosen||group.connections[0];
-  let card=document.createElement('article');
-  card.className='device';
-  let icon=document.createElement('div');
-  icon.className='monitor';
-  icon.textContent=group.kind==='phones'?'▯':group.kind==='computers'?'▣':'◇';
-  let title=document.createElement('h3');
-  title.textContent=d.name;
-  let status=document.createElement('p');
-  status.className='pill '+(d.online?'':'offline');
-  status.textContent=d.online?(d.control?'Online · control':'Online · view'):'Offline';
-  let row=document.createElement('div');
-  row.className='row';
-  let open=document.createElement('button');
-  open.textContent='Open session';
-  open.disabled=!d.online;
-  open.onclick=()=>selectDevice(d);
-  let separate=document.createElement('button');
-  separate.className='secondary';
-  separate.textContent='New window';
-  separate.disabled=!d.online;
-  separate.onclick=()=>openSessionWindow(d);
-  let iproyalBtn=document.createElement('button');
-  iproyalBtn.textContent='IPRoyal';
-  iproyalBtn.className='secondary';
-  iproyalBtn.style.fontSize='12px';
-  iproyalBtn.style.padding='6px 10px';
-  iproyalBtn.onclick=()=>{
-   selectDevice(d);
-   setTimeout(()=>showIpRoyalPanel(d.id),100);
-  };
-  let revoke=document.createElement('button');
-  revoke.textContent='Revoke';
-  revoke.className='danger';
-  revoke.onclick=async()=>{
-   if(!confirm('Revoke '+d.name+'?'))return;
-   try{await api('devices/'+d.id,'DELETE');if(selected===d.id)endView();await refresh()}catch(e){notice(e.message)}
-  };
-  row.append(open,separate,iproyalBtn,revoke);
-  card.append(icon,title,status);
-  if(group.connections.length>1){
-   const details=document.createElement('details');
-   details.open=expandedConnectionGroups.has(group.key);
-   details.ontoggle=()=>{
-    if(!details.isConnected)return;
-    if(details.open)expandedConnectionGroups.add(group.key);
-    else expandedConnectionGroups.delete(group.key)
-   };
-   const summary=document.createElement('summary');
-   summary.textContent=group.connections.length+' connections';
-   const label=document.createElement('label');
-   label.textContent='Choose:';
-   const picker=document.createElement('select');
-   for(const c of group.connections){
-    picker.add(new Option((c.online?'Online':'Offline')+' · '+String(c.id).slice(-6),c.id));
-   }
-   picker.value=d.id;
-   picker.onchange=()=>{
-    connectionChoices.set(group.key,picker.value);
-    window.renderDeviceCards(cachedDeviceItems);
-   };
-   label.append(picker);
-   details.append(summary,label);
-   card.append(details);
-  }
-  card.append(row);
-  $('#devices').append(card);
-  if(selected===d.id){
-   selectedInfo=d;
-   $('#uninstallSession').disabled=!canUninstall(d);
-   $('#upgrade').hidden=d.protocol>=2;
-   if(!d.online||!d.control)remoteControls.release();
-   $('#viewStatus').textContent=status.textContent;
-   $('#phoneBack').disabled=$('#phoneHome').disabled=!d.online||!d.control;
-   $('#controls').querySelectorAll('input,button').forEach(x=>x.disabled=!d.online||!d.control);
-  }
- }
- if(selected){
-  const current=items.find(d=>d.id===selected);
-  if(!current)endView();
-  else{
-   selectedInfo=current;
-   $('#uninstallSession').disabled=!canUninstall(current);
-   $('#upgrade').hidden=current.protocol>=2;
-   $('#viewStatus').textContent=current.online?(current.control?'Online · control':'Online · view'):'Offline';
-   if(!current.online||!current.control)remoteControls.release();
-   $('#phoneBack').disabled=$('#phoneHome').disabled=!current.online||!current.control;
-   $('#controls').querySelectorAll('input,button').forEach(x=>x.disabled=!current.online||!current.control);
-  }
- }
-}
-
-function selectDevice(d){
- closeCamera();remoteControls.release();stopAudio();stopFrame();
- selected=d.id;selectedInfo=d;scheduleFrame();
- $('#phoneBar').hidden=d.platform!=='android';
- $('#phoneBack').disabled=$('#phoneHome').disabled=!d.control;
- pinchScale=null;$('#screenScale').value='fit';
- lastGoodFrame=0;frameSeq=0;frameDimensions='';
- $('#streamDiagnostic').textContent='Connecting...';
- if(d.platform==='android'||touchBrowser)chooseInputMode('finger');
- else chooseInputMode('direct');
- $('#uninstallSession').disabled=!canUninstall(d);
- $('#upgrade').hidden=d.protocol>=2;
- $('#remotePointer').hidden=true;
- $('#sharedFiles').replaceChildren();$('#transfers').replaceChildren();
- $('#viewer').hidden=false;$('#viewName').textContent=d.name;
- $('#viewer').scrollIntoView({behavior:'smooth'});
- requestAnimationFrame(scaleScreen);
- $('#iproyalControls').hidden=true;
-}
-
-// Rest of the existing JavaScript remains the same...
-let deviceCategory='all', cachedDeviceItems=[], connectionChoices=new Map(), expandedConnectionGroups=new Set();
-function deviceKind(d){const p=String(d.platform||'').toLowerCase();if(['android','ios','iphone','ipad'].includes(p))return 'phones';if(['windows','macos','linux','darwin','desktop'].includes(p))return 'computers';return 'other'}
-function deviceNameKey(d){return String(d.name||'Unnamed device').trim().toLowerCase()}
-function groupDevices(items){const groups=new Map();for(const d of items){const key=deviceNameKey(d);const list=groups.get(key)||[];list.push(d);groups.set(key,list)}const out=[];for(const [name,list] of groups){const kinds=[...new Set(list.map(deviceKind).filter(k=>k!=='other'))];const buckets=new Map();for(const d of list){const k=deviceKind(d)==='other'&&kinds.length===1?kinds[0]:deviceKind(d);const a=buckets.get(k)||[];a.push(d);buckets.set(k,a)}for(const [kind,connections] of buckets){connections.sort((a,b)=>Number(b.online)-Number(a.online)||String(a.id).localeCompare(String(b.id)));out.push({key:kind+':'+name,kind,connections})}}return out.sort((a,b)=>Number(b.connections.some(d=>d.online))-Number(a.connections.some(d=>d.online))||a.key.localeCompare(b.key))}
-function matchesDeviceCategory(d){if(deviceCategory==='all')return true;return groupDevices(cachedDeviceItems).some(g=>g.kind===deviceCategory&&g.connections.some(c=>c.id===d.id))}
-$('#logout').onclick=()=>{
- for(const [w] of sessionWindows)if(!w.closed)w.postMessage({type:'zdesk-session-lock'},location.origin);
- endView();syncEnabled.checked=false;syncPending.clear();syncSelected.clear();syncMaster.value='';
- closeMirrorPicker();password='';dashboardUnlocked=false;
- window.dispatchEvent(new Event('zdesk-lock'));
- $('#dashboard').hidden=true;$('#login').hidden=false;$('#pairPanel').hidden=true;
- $('#devices').replaceChildren();$('#accessCode').value='';
- clearCalculatorDownload();$('#calculatorForm').reset();$('#calculatorStatus').textContent='';
- $('#iproyalControls').hidden=true;
-};
-$('#pair').onclick=async()=>{try{const d=await api('pairing','POST');$('#pairPanel').hidden=false;$('#pairCode').textContent=d.code}catch(e){notice(e.message)}};
-async function refreshAccess(){const d=await api('access-passcode');$('#accessStatus').textContent=d.enabled?'Passcode enabled':'Passcode off';$('#disableAccess').disabled=!d.enabled}
-$('#accessForm').onsubmit=async e=>{e.preventDefault();const button=$('#saveAccess');button.disabled=true;try{await api('access-passcode','PUT',{passcode:$('#accessCode').value});$('#accessCode').value='';await refreshAccess();notice('Connection passcode saved.')}catch(e){notice(e.message)}finally{button.disabled=false}};
-$('#disableAccess').onclick=async()=>{try{await api('access-passcode','DELETE');await refreshAccess();notice('Connection passcode disabled.')}catch(e){notice(e.message)}};
-function canUninstall(d){return !!(d?.online&&d.control&&d.removal_supported&&!['pending','confirmation_required'].includes(d.removal_state))}
-function removalLabel(state){return ({pending:'Uninstall requested',confirmation_required:'Needs confirmation on device',removal_started:'Removal started',cancelled:'Cancelled',failed:'Failed',expired:'Expired'})[state]||''}
-async function requestUninstall(d){if(!canUninstall(d))return;if(!confirm('Request removal from '+d.name+'?'))return;try{await api('devices/'+d.id+'/uninstall','POST');notice('Uninstall requested.');await refresh()}catch(e){notice(e.message)}}
-$('#uninstallSession').onclick=()=>requestUninstall(selectedInfo);
+$('#auth').onsubmit=e=>{e.preventDefault();unlockDashboard($('#password').value)};
+function selectDevice(d){closeCamera();remoteControls.release();stopAudio();stopFrame();selected=d.id;selectedInfo=d;scheduleFrame();$('#phoneBar').hidden=d.platform!=='android';$('#phoneBack').disabled=$('#phoneHome').disabled=!d.control;pinchScale=null;$('#screenScale').value='fit';lastGoodFrame=0;frameSeq=0;frameDimensions='';$('#streamDiagnostic').textContent='Connecting to screen stream…';if(d.platform==='android'||touchBrowser)chooseInputMode('finger');else chooseInputMode('direct');$('#uninstallSession').disabled=!canUninstall(d);$('#upgrade').hidden=d.protocol>=2;$('#remotePointer').hidden=true;$('#sharedFiles').replaceChildren();$('#transfers').replaceChildren();$('#viewer').hidden=false;$('#viewName').textContent=d.name;$('#viewer').scrollIntoView({behavior:'smooth'});requestAnimationFrame(scaleScreen);}
 const sessionWindows=new Map();
 function openSessionWindow(d){
  for(const [w] of sessionWindows)if(w.closed)sessionWindows.delete(w);
- const w=window.open('/?device='+encodeURIComponent(d.id),'zdesk-'+d.id,'popup,width=1200,height=850');
- if(!w){notice('Browser blocked pop-up.');return}sessionWindows.set(w,d.id);w.focus();
+ const w=window.open('/?device='+encodeURIComponent(d.id),'zdesk-'+d.id,'popup,width=1200,height=850,resizable=yes,scrollbars=yes');
+ if(!w){notice('Your browser blocked the session window. Allow pop-ups for ZDesk, or open the dashboard in another tab.');return}sessionWindows.set(w,d.id);w.focus();
 }
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin)return;
@@ -467,24 +108,40 @@ window.addEventListener('message',event=>{
  if(event.source===window.opener&&event.data?.type==='zdesk-session-lock')$('#logout').click();
 });
 if(window.opener&&new URLSearchParams(location.search).has('device'))window.opener.postMessage({type:'zdesk-session-ready'},location.origin);
-$('#deviceTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;deviceCategory=b.dataset.category;window.renderDeviceCards(cachedDeviceItems);window.dispatchEvent(new Event('zdesk-category-change'))});
-async function refresh(){const items=await api('devices');cachedDeviceItems=items;updateSyncDevices(items);window.renderDeviceCards(items)}
+$('#logout').onclick=()=>{for(const [w] of sessionWindows)if(!w.closed)w.postMessage({type:'zdesk-session-lock'},location.origin);endView();syncEnabled.checked=false;syncPending.clear();syncSelected.clear();syncMaster.value='';closeMirrorPicker();password='';dashboardUnlocked=false;window.dispatchEvent(new Event('zdesk-lock'));$('#dashboard').hidden=true;$('#login').hidden=false;$('#pairPanel').hidden=true;$('#devices').replaceChildren();$('#accessCode').value='';clearCalculatorDownload();$('#calculatorForm').reset();$('#calculatorStatus').textContent=''};
+$('#pair').onclick=async()=>{try{const d=await api('pairing','POST');$('#pairPanel').hidden=false;$('#pairCode').textContent=d.code}catch(e){notice(e.message)}};
+async function refreshAccess(){const d=await api('access-passcode');$('#accessStatus').textContent=d.enabled?'Reusable connection passcode enabled':'Reusable connection passcode is off · one-use codes still work';$('#disableAccess').disabled=!d.enabled}
+$('#accessForm').onsubmit=async e=>{e.preventDefault();const button=$('#saveAccess');button.disabled=true;try{await api('access-passcode','PUT',{passcode:$('#accessCode').value});$('#accessCode').value='';await refreshAccess();notice('Connection passcode saved. Use it on your computers; remember each computer once.')}catch(e){notice(e.message)}finally{button.disabled=false}};
+$('#disableAccess').onclick=async()=>{try{await api('access-passcode','DELETE');await refreshAccess();notice('Connection passcode disabled. Existing paired devices stay authorized until revoked.')}catch(e){notice(e.message)}};
+function canUninstall(d){return !!(d?.online&&d.control&&d.removal_supported&&!['pending','confirmation_required'].includes(d.removal_state))}
+function removalLabel(state){return ({pending:'Uninstall request sent',confirmation_required:'Uninstall needs confirmation on the device',removal_started:'Removal started · verify on device, then Revoke pairing',cancelled:'Uninstall cancelled',failed:'Uninstall failed · check the device',expired:'Uninstall request expired'})[state]||''}
+async function requestUninstall(d){if(!canUninstall(d))return;if(!confirm('Request removal of ZDesk from '+d.name+'? Confirm on the device. Sharing ends during removal. Android removes app data and received files; save what you need first. Revoke the dashboard pairing after removal.'))return;try{await api('devices/'+d.id+'/uninstall','POST');notice('Uninstall requested. Open ZDesk on the device or tap its notification to confirm.');await refresh()}catch(e){notice(e.message)}}
+$('#uninstallSession').onclick=()=>requestUninstall(selectedInfo);
+let deviceCategory='all', cachedDeviceItems=[], connectionChoices=new Map(), expandedConnectionGroups=new Set();
+function deviceKind(d){const p=String(d.platform||'').toLowerCase();if(['android','ios','iphone','ipad'].includes(p))return 'phones';if(['windows','macos','linux','darwin','desktop'].includes(p))return 'computers';return 'other'}
+function deviceNameKey(d){return String(d.name||'Unnamed device').trim().toLowerCase()}
+function groupDevices(items){const groups=new Map();for(const d of items){const key=deviceNameKey(d);const list=groups.get(key)||[];list.push(d);groups.set(key,list)}const out=[];for(const [name,list] of groups){const kinds=[...new Set(list.map(deviceKind).filter(k=>k!=='other'))];const buckets=new Map();for(const d of list){const k=deviceKind(d)==='other'&&kinds.length===1?kinds[0]:deviceKind(d);const a=buckets.get(k)||[];a.push(d);buckets.set(k,a)}for(const [kind,connections] of buckets){connections.sort((a,b)=>Number(b.online)-Number(a.online)||String(a.id).localeCompare(String(b.id)));out.push({key:kind+':'+name,kind,connections})}}return out.sort((a,b)=>Number(b.connections.some(d=>d.online))-Number(a.connections.some(d=>d.online))||a.key.localeCompare(b.key))}
+function matchesDeviceCategory(d){if(deviceCategory==='all')return true;return groupDevices(cachedDeviceItems).some(g=>g.kind===deviceCategory&&g.connections.some(c=>c.id===d.id))}
+function renderDeviceCards(items){const groups=groupDevices(items);const shown=groups.filter(g=>deviceCategory==='all'||g.kind===deviceCategory);for(const b of $('#deviceTabs').querySelectorAll('button')){const k=b.dataset.category,n=groups.filter(g=>k==='all'||g.kind===k).length;b.textContent=({all:'All',phones:'Phones',computers:'Computers',other:'Other'})[k]+' ('+n+')';b.setAttribute('aria-pressed',String(k===deviceCategory));b.classList.toggle('secondary',k!==deviceCategory)}$('#deviceSummary').textContent=shown.length+' device name(s) · '+shown.filter(g=>g.connections.some(d=>d.online)).length+' online';$('#empty').hidden=shown.length>0;$('#devices').replaceChildren();for(const group of shown){const chosen=group.connections.find(d=>d.id===connectionChoices.get(group.key));const d=chosen||group.connections[0];let card=document.createElement('article');card.className='device';let icon=document.createElement('div');icon.className='monitor';icon.textContent='▣';let title=document.createElement('h3');title.textContent=d.name;let status=document.createElement('p');status.className='pill '+(d.online?'':'offline');status.textContent=d.online?(d.control?'Online · control allowed':'Online · view only'):'Offline';let row=document.createElement('div');row.className='row';let open=document.createElement('button');open.textContent='Open session';open.disabled=!d.online;open.onclick=()=>selectDevice(d);let separate=document.createElement('button');separate.className='secondary';separate.textContent='Open in new window';separate.disabled=!d.online;separate.onclick=()=>openSessionWindow(d);let revoke=document.createElement('button');revoke.textContent='Revoke';revoke.className='danger';revoke.onclick=async()=>{if(!confirm('Disconnect and revoke '+d.name+'?'))return;try{await api('devices/'+d.id,'DELETE');if(selected===d.id)endView();await refresh()}catch(e){notice(e.message)}};let remove=document.createElement('button');remove.className='danger';remove.textContent='Uninstall companion';remove.disabled=!canUninstall(d);remove.title=d.removal_supported?'Requests confirmation on the device':['macos','linux'].includes(d.platform)?'Remove this companion locally on the device':'Update the companion to enable uninstall requests';remove.onclick=()=>requestUninstall(d);row.append(open,separate);row.append(remove,revoke);let removal=document.createElement('p');removal.className='muted';removal.textContent=removalLabel(d.removal_state);card.append(removal);icon.textContent=group.kind==='phones'?'▯':group.kind==='computers'?'▣':'◇';card.append(icon,title,status);if(group.connections.length>1){const details=document.createElement('details');details.open=expandedConnectionGroups.has(group.key);details.ontoggle=()=>{if(!details.isConnected)return;if(details.open)expandedConnectionGroups.add(group.key);else expandedConnectionGroups.delete(group.key)};const summary=document.createElement('summary');summary.textContent=group.connections.length+' saved connections · '+group.connections.filter(c=>c.online).length+' online';const label=document.createElement('label');label.textContent='Choose connection';const picker=document.createElement('select');picker.setAttribute('aria-label','Choose connection for '+d.name);for(const c of group.connections){picker.add(new Option((c.online?'Online':'Offline')+' · '+String(c.id).slice(-6),c.id))}picker.value=d.id;picker.onchange=()=>{connectionChoices.set(group.key,picker.value);renderDeviceCards(cachedDeviceItems)};label.append(picker);details.append(summary,label);card.append(details)}card.append(row);$('#devices').append(card);if(selected===d.id){selectedInfo=d;$('#uninstallSession').disabled=!canUninstall(d);$('#upgrade').hidden=d.protocol>=2;if(!d.online||!d.control)remoteControls.release();$('#viewStatus').textContent=status.textContent;$('#phoneBack').disabled=$('#phoneHome').disabled=!d.online||!d.control;$('#controls').querySelectorAll('input,button').forEach(x=>x.disabled=!d.online||!d.control)}}if(selected){const current=items.find(d=>d.id===selected);if(!current)endView();else{selectedInfo=current;$('#uninstallSession').disabled=!canUninstall(current);$('#upgrade').hidden=current.protocol>=2;$('#viewStatus').textContent=current.online?(current.control?'Online · control allowed':'Online · view only'):'Offline';if(!current.online||!current.control)remoteControls.release();$('#phoneBack').disabled=$('#phoneHome').disabled=!current.online||!current.control;$('#controls').querySelectorAll('input,button').forEach(x=>x.disabled=!current.online||!current.control)}}}
+$('#deviceTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;deviceCategory=b.dataset.category;renderDeviceCards(cachedDeviceItems);window.dispatchEvent(new Event('zdesk-category-change'))});
+async function refresh(){const items=await api('devices');cachedDeviceItems=items;updateSyncDevices(items);renderDeviceCards(items)}
 let lastGoodFrame=0,lastStreamWarning=0,frameSeq=0,frameDimensions='',frameRequest=null,frameTimer=null;
 function scheduleFrame(delay=0){clearTimeout(frameTimer);frameTimer=null;if(selected&&password&&!document.hidden)frameTimer=setTimeout(renderFrame,delay)}
 function stopFrame(){clearTimeout(frameTimer);frameTimer=null;remoteControls.release();frameRequest?.abort();frameRequest=null;busy=false;$('#screen').removeAttribute('src');if(frameURL){URL.revokeObjectURL(frameURL);frameURL=null}}
+
 async function renderFrame(){if(!selected||busy||!password||document.hidden)return;busy=true;let retryDelay=0;const identity=selected,request=new AbortController();frameRequest=request;try{
  const r=await fetch('/api/devices/'+encodeURIComponent(identity)+'/frame?since='+frameSeq+'&wait=4',{headers:{Authorization:'Bearer '+password},cache:'no-store',signal:request.signal});
  if(r.status===204)return;
- if(!r.ok){const e=new Error(r.status===404?'No live screen frames.':'Request failed (HTTP '+r.status+').');e.status=r.status;throw e}
- const blob=await r.blob();if(!blob.size||!blob.type.startsWith('image/'))throw Error('Invalid screen image.');
- if(frameRequest===request){const u=URL.createObjectURL(blob);const img=new Image();try{await img.decode?.call(Object.assign(img,{src:u}))}catch(_){URL.revokeObjectURL(u);throw Error('Frame decode failed.')}
+ if(!r.ok){const e=new Error(r.status===404?'No live screen frames from this device. Check Android screen-sharing approval and the ZDesk sharing notification.':'Screen request failed (HTTP '+r.status+').');e.status=r.status;throw e}
+ const blob=await r.blob();if(!blob.size||!blob.type.startsWith('image/'))throw Error('Device returned an invalid screen image.');
+ if(frameRequest===request){const u=URL.createObjectURL(blob);const img=new Image();try{await img.decode?.call(Object.assign(img,{src:u}))}catch(_){URL.revokeObjectURL(u);throw Error('Received screen frame could not be decoded.')}
  if(frameRequest!==request){URL.revokeObjectURL(u);return}
  $('#screen').src=u;$('#screen').style.cursor=remoteControls.mode==='finger'?'none':(selectedInfo?.control?(r.headers.get('X-Remote-Cursor')||'default'):'default');if(frameURL)URL.revokeObjectURL(frameURL);frameURL=u;const seq=Number(r.headers.get('X-Frame-Seq'));if(Number.isSafeInteger(seq)&&seq>0)frameSeq=seq;lastGoodFrame=Date.now();const dimensions=img.naturalWidth+' × '+img.naturalHeight;if(dimensions!==frameDimensions){frameDimensions=dimensions;remoteControls.release();scaleScreen(img.naturalWidth,img.naturalHeight)}$('#streamDiagnostic').textContent='Screen live · '+dimensions;}
- }catch(e){retryDelay=300;if(frameRequest===request&&!request.signal.aborted){$('#streamDiagnostic').textContent=e.message+(lastGoodFrame?' · Last frame retained.':'');if(Date.now()-lastStreamWarning>10000){notice(e.message);lastStreamWarning=Date.now()}}}finally{if(frameRequest===request){frameRequest=null;busy=false;scheduleFrame(retryDelay)}}}
+ }catch(e){retryDelay=300;if(frameRequest===request&&!request.signal.aborted){$('#streamDiagnostic').textContent=e.message+(lastGoodFrame?' · Last successful frame retained.':'');if(Date.now()-lastStreamWarning>10000){notice(e.message);lastStreamWarning=Date.now()}}}finally{if(frameRequest===request){frameRequest=null;busy=false;scheduleFrame(retryDelay)}}}
 let cameraOpen=false,cameraURL=null,cameraBusy=false,cameraGeneration=0;
-function closeCamera(){cameraOpen=false;cameraGeneration++;$('#cameraImage').hidden=true;$('#cameraImage').removeAttribute('src');if(cameraURL)URL.revokeObjectURL(cameraURL);cameraURL=null;$('#cameraToggle').textContent='Open camera view';$('#cameraStatus').textContent='Enable camera sharing locally.'}
-$('#cameraToggle').onclick=()=>{if(cameraOpen){closeCamera();return}if(!selectedInfo?.camera){$('#cameraStatus').textContent='Camera sharing is off.';return}cameraOpen=true;cameraGeneration++;$('#cameraToggle').textContent='Close camera view';pollCamera()};
-async function pollCamera(){if(!cameraOpen||!selected||!password||cameraBusy)return;const id=selected,generation=cameraGeneration;cameraBusy=true;try{const response=await fetch('/api/devices/'+id+'/camera',{headers:{Authorization:'Bearer '+password}});if(!response.ok)throw Error('Camera is off.');const blob=await response.blob();if(cameraOpen&&id===selected&&generation===cameraGeneration){const url=URL.createObjectURL(blob);$('#cameraImage').src=url;$('#cameraImage').hidden=false;if(cameraURL)URL.revokeObjectURL(cameraURL);cameraURL=url;$('#cameraStatus').textContent='Camera sharing ON'}}catch(error){if(id===selected&&generation===cameraGeneration){$('#cameraImage').hidden=true;$('#cameraImage').removeAttribute('src');if(cameraURL)URL.revokeObjectURL(cameraURL);cameraURL=null;$('#cameraStatus').textContent=error.message}}finally{cameraBusy=false}}
+function closeCamera(){cameraOpen=false;cameraGeneration++;$('#cameraImage').hidden=true;$('#cameraImage').removeAttribute('src');if(cameraURL)URL.revokeObjectURL(cameraURL);cameraURL=null;$('#cameraToggle').textContent='Open camera view';$('#cameraStatus').textContent='Enable camera sharing locally in the companion.'}
+$('#cameraToggle').onclick=()=>{if(cameraOpen){closeCamera();return}if(!selectedInfo?.camera){$('#cameraStatus').textContent='Camera sharing is off. Enable it on this device in the updated ZDesk companion.';return}cameraOpen=true;cameraGeneration++;$('#cameraToggle').textContent='Close camera view';pollCamera()};
+async function pollCamera(){if(!cameraOpen||!selected||!password||cameraBusy)return;const id=selected,generation=cameraGeneration;cameraBusy=true;try{const response=await fetch('/api/devices/'+id+'/camera',{headers:{Authorization:'Bearer '+password}});if(!response.ok)throw Error('Camera is off, disconnected, or waiting for its first image.');const blob=await response.blob();if(cameraOpen&&id===selected&&generation===cameraGeneration){const url=URL.createObjectURL(blob);$('#cameraImage').src=url;$('#cameraImage').hidden=false;if(cameraURL)URL.revokeObjectURL(cameraURL);cameraURL=url;$('#cameraStatus').textContent='Camera sharing ON · live view'}}catch(error){if(id===selected&&generation===cameraGeneration){$('#cameraImage').hidden=true;$('#cameraImage').removeAttribute('src');if(cameraURL)URL.revokeObjectURL(cameraURL);cameraURL=null;$('#cameraStatus').textContent=error.message}}finally{cameraBusy=false}}
 setInterval(pollCamera,900);
 let commandQueue=[],sendingCommands=false;
 const syncMaster=$('#syncMaster'),syncEnabled=$('#syncEnabled'),syncStatus=$('#syncStatus');
@@ -497,10 +154,97 @@ $('#mirrorPickAll').onclick=()=>setPickerSelection(true);
 $('#mirrorPickNone').onclick=()=>setPickerSelection(false);
 function closeMirrorPicker(){mirrorPicker.hidden=true;$('#syncState').append(mirrorPicker);pickerMaster='';pickerSignature=''}
 $('#mirrorPickCancel').onclick=closeMirrorPicker;
-$('#mirrorPickStart').onclick=()=>{if(!syncDevices.some(d=>d.id===pickerMaster))return;const targets=[...pickerDraft].filter(id=>id!==pickerMaster&&syncDevices.some(d=>d.id===id));if(!targets.length)return;syncEnabled.checked=false;syncPending.clear();syncMaster.value=pickerMaster;syncSelected=new Set(targets);syncEnabled.checked=true;closeMirrorPicker();updateSyncDevices(cachedDeviceItems);window.renderDeviceCards(cachedDeviceItems);window.dispatchEvent(new Event('zdesk-master-change'));notice('Mirroring enabled for '+targets.length+' devices.')};
+$('#mirrorPickStart').onclick=()=>{if(!syncDevices.some(d=>d.id===pickerMaster))return;const targets=[...pickerDraft].filter(id=>id!==pickerMaster&&syncDevices.some(d=>d.id===id));if(!targets.length)return;syncEnabled.checked=false;syncPending.clear();syncMaster.value=pickerMaster;syncSelected=new Set(targets);syncEnabled.checked=true;closeMirrorPicker();updateSyncDevices(cachedDeviceItems);renderDeviceCards(cachedDeviceItems);window.dispatchEvent(new Event('zdesk-master-change'));notice('Mirroring enabled for '+targets.length+' selected devices. Use the master screen to control them.')};
 function updateSyncDevices(items){
  syncDevices=items.filter(d=>d.online&&d.control);
  const keep=syncMaster.value;
  syncMaster.replaceChildren(new Option('Choose master',''));
  for(const d of syncDevices)syncMaster.add(new Option(d.name,d.id));
- syncMaster.value=syncDevices.some(d
+ syncMaster.value=syncDevices.some(d=>d.id===keep)?keep:'';
+ syncSelected=new Set([...syncSelected].filter(id=>syncDevices.some(d=>d.id===id)));if(!syncMaster.value||!syncSelected.size){syncEnabled.checked=false;syncPending.clear()}
+ syncReport();renderMirrorPicker(items);
+}
+function syncReport(){const count=[...syncSelected].filter(id=>id!==syncMaster.value).length;syncStatus.textContent=syncEnabled.checked&&syncMaster.value?'Mirroring '+count+' selected device(s) from '+(syncDevices.find(d=>d.id===syncMaster.value)?.name||'master')+'.':'Mirroring is off.'}
+function chooseWallMaster(id,host){if(!host||!syncDevices.some(d=>d.id===id&&d.online&&d.control))return;if(!mirrorPicker.hidden&&pickerMaster===id){closeMirrorPicker();return}pickerMaster=id;pickerDraft=new Set(syncMaster.value===id?[...syncSelected].filter(x=>x!==id):[]);pickerSignature='';host.append(mirrorPicker);mirrorPicker.hidden=false;renderMirrorPicker(cachedDeviceItems)}
+function stopWallMirroring(id){if(syncMaster.value!==id)return;syncEnabled.checked=false;syncPending.clear();syncSelected.clear();syncMaster.value='';closeMirrorPicker();syncReport();window.dispatchEvent(new Event('zdesk-master-change'));notice('Mirroring stopped.')}
+async function flushSync(id){if(syncBusy.has(id))return;syncBusy.add(id);try{while(syncEnabled.checked&&syncSelected.has(id)&&syncPending.get(id)?.length){const q=syncPending.get(id),batch=q.splice(0,24);await api('devices/'+encodeURIComponent(id)+'/commands','POST',{commands:batch})}}catch(e){syncPending.clear();syncEnabled.checked=false;syncReport();window.dispatchEvent(new Event('zdesk-master-change'));notice('Mirroring stopped: '+e.message)}finally{syncBusy.delete(id)}}
+function mirrorCommand(c,source=selected){if(!syncEnabled.checked||source!==syncMaster.value)return;for(const id of syncSelected){if(id===source||!syncDevices.some(d=>d.id===id))continue;let q=syncPending.get(id)||[];if(c.type==='move'&&q.at(-1)?.type==='move')q.pop();if(q.length>=48)q=[{type:'release'}];q.push({...c});syncPending.set(id,q);flushSync(id)}}
+function send(c){if(!selected)return;mirrorCommand(c);if(c.type==='move'&&commandQueue.at(-1)?.id===selected&&commandQueue.at(-1)?.command.type==='move')commandQueue.pop();if(commandQueue.length>80){commandQueue=[];commandQueue.push({id:selected,command:{type:'release'}})}commandQueue.push({id:selected,command:c});flushCommands()}
+async function flushCommands(){if(sendingCommands||!commandQueue.length)return;sendingCommands=true;const id=commandQueue[0].id,batch=[];while(commandQueue.length&&commandQueue[0].id===id&&batch.length<24)batch.push(commandQueue.shift().command);try{await api('devices/'+id+'/commands','POST',{commands:batch})}catch(e){commandQueue=commandQueue.filter(v=>v.id!==id);notice(e.message)}finally{sendingCommands=false;if(commandQueue.length)queueMicrotask(flushCommands)}}
+const remoteControls=new ZDeskControls.Controls($('#screen'),{send,enabled:()=>!!(selectedInfo?.online&&selectedInfo?.control),advanced:()=>selectedInfo?.protocol>=2,marker:$('#remotePointer'),changeView:gestureView});
+const fingerButton=$('#fingerToggle');
+function chooseInputMode(mode){remoteControls.setMode(mode);$('#touchMode').value=mode;const finger=mode==='finger';fingerButton.textContent=finger?'Finger mode: ON':'Finger mode: OFF';fingerButton.setAttribute('aria-pressed',String(finger));$('#phonePan').setAttribute('aria-pressed',String(mode==='pan'));$('#remotePointer').hidden=finger;$('#screen').style.cursor=finger?'none':'default'}
+fingerButton.onclick=()=>chooseInputMode(remoteControls.mode==='finger'?'direct':'finger');
+$('#touchMode').onchange=e=>chooseInputMode(e.target.value);
+const touchBrowser=window.matchMedia('(pointer:coarse)').matches;
+
+let pinchScale=null, fitScreenWidth=1;
+function gestureView(previous,next){
+ const screen=$('#screen'),viewport=$('#screenViewport'),before=screen.getBoundingClientRect();
+ if(!before.width||!before.height)return;
+ const x=(previous.x-before.left)/before.width,y=(previous.y-before.top)/before.height;
+ if(next.d!==previous.d){
+  const current=pinchScale??before.width/fitScreenWidth;
+  const scale=Math.max(1,Math.min(Math.max(5,current),current*next.d/previous.d));
+  pinchScale=scale<=1.001?null:scale;
+  $('#screenScale').value=pinchScale===null?'fit':'custom';
+  scaleScreen();
+ }
+ const after=screen.getBoundingClientRect();
+ viewport.scrollLeft+=after.left+x*after.width-next.x;
+ viewport.scrollTop+=after.top+y*after.height-next.y;
+}
+function expandedSession(){return $('#viewer').classList.contains('focus-mode')||document.fullscreenElement===$('#viewer')}
+function scaleScreen(frameWidth,frameHeight){
+ const value=$('#screenScale').value||'fit',screen=$('#screen'),viewport=$('#screenViewport'),stage=$('#screenStage');
+ const w=Number.isFinite(frameWidth)&&frameWidth>0?frameWidth:screen.naturalWidth||600,h=Number.isFinite(frameHeight)&&frameHeight>0?frameHeight:screen.naturalHeight||1200;
+ const fit=pinchScale===null&&value==='fit',expanded=expandedSession(),ratio=w/h,availableW=Math.max(1,viewport.clientWidth||1);
+ const maxH=Math.max(100,(window.visualViewport?.height||window.innerHeight||800)*.68);
+ const viewH=expanded&&viewport.clientHeight>0?viewport.clientHeight:maxH;
+ fitScreenWidth=Math.min(availableW,viewH*ratio);
+ const width=pinchScale!==null?fitScreenWidth*pinchScale:fit?fitScreenWidth:value==='fill'?availableW:value==='native'?w:availableW*Number(value);
+ stage.style.width=Math.max(1,Math.floor(width))+'px';stage.style.minHeight='0';
+ stage.style.borderRadius=ratio<.85&&!expanded?'12px':'0';
+ screen.style.aspectRatio=w+' / '+h;
+ viewport.style.justifyContent=fit?'center':'flex-start';viewport.style.alignItems=fit&&expanded?'center':'flex-start';
+ viewport.style.maxHeight=expanded?'none':Math.floor(maxH)+'px';viewport.style.overflow=fit?'hidden':'auto';
+ $('#phoneFit').setAttribute('aria-pressed',String(fit));$('#phoneFill').setAttribute('aria-pressed',String(pinchScale===null&&value==='fill'));
+}
+$('#phoneFit').onclick=()=>{pinchScale=null;$('#screenScale').value='fit';chooseInputMode('finger');scaleScreen()};
+$('#phoneFill').onclick=()=>{pinchScale=null;$('#screenScale').value='fill';chooseInputMode('pan');scaleScreen()};
+$('#phonePan').onclick=()=>chooseInputMode(remoteControls.mode==='pan'?'finger':'pan');
+function phoneNav(key){if(selectedInfo?.platform==='android'&&selectedInfo.online&&selectedInfo.control)send({type:'key',key})}
+$('#phoneBack').onclick=()=>phoneNav('esc');$('#phoneHome').onclick=()=>phoneNav('home');
+function syncExpansion(){const expanded=expandedSession();document.body?.classList.toggle('session-expanded',expanded);$('#fullscreen').textContent=expanded?'Exit full screen':'Full screen';scaleScreen()}
+$('#sessionTools').onclick=()=>{const viewer=$('#viewer'),open=!viewer.classList.contains('tools-open');viewer.classList.toggle('tools-open',open);$('#sessionTools').setAttribute('aria-expanded',String(open));if(!expandedSession())$('#touchMode').focus();scaleScreen()};
+window.addEventListener('resize',scaleScreen);window.visualViewport?.addEventListener('resize',scaleScreen);document.addEventListener('fullscreenchange',syncExpansion);
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(scaleScreen).observe($('#screenViewport'));
+$('#screenScale').onchange=()=>{pinchScale=null;scaleScreen()};$('#screen').onload=scaleScreen;
+$('#rightClick').onclick=()=>send({type:'click',...remoteControls.cur,button:'right'});
+$('#keyboard').onclick=()=>{$('#text').focus();$('#typing').scrollIntoView({behavior:'smooth',block:'nearest'})};
+document.querySelectorAll('[data-shortcut]').forEach(b=>b.onclick=()=>{if(selectedInfo?.protocol<2){notice('Update the companion for keyboard shortcuts.');return}const modifier=selectedInfo?.platform==='macos'?'win':'ctrl';send({type:'key_down',key:modifier});send({type:'key',key:b.dataset.shortcut});send({type:'key_up',key:modifier})});
+window.addEventListener('blur',()=>remoteControls.release());window.addEventListener('pagehide',()=>{remoteControls.release();stopAudio()});document.addEventListener('visibilitychange',()=>{if(document.hidden){remoteControls.release();stopAudio()}else scheduleFrame()});
+$('#typing').onsubmit=e=>{e.preventDefault();send({type:'text',text:$('#text').value});$('#text').value=''};document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>send({type:'key',key:b.dataset.key}));$('#scrollUp').onclick=()=>send({type:'scroll',amount:1});$('#scrollDown').onclick=()=>send({type:'scroll',amount:-1});$('#close').onclick=endView;$('#fullscreen').onclick=async()=>{const viewer=$('#viewer');remoteControls.release();if(document.fullscreenElement){await document.exitFullscreen();syncExpansion();return}if(viewer.classList.contains('focus-mode')){viewer.classList.remove('focus-mode');syncExpansion();return}viewer.classList.remove('tools-open');$('#sessionTools').setAttribute('aria-expanded','false');if(viewer.requestFullscreen){try{await viewer.requestFullscreen();syncExpansion();return}catch{}}viewer.classList.add('focus-mode');syncExpansion()};let refreshing=false;setInterval(async()=>{if(!dashboardUnlocked||!password||loginBusy||refreshing)return;refreshing=true;try{await refresh()}catch(e){notice(e.message)}finally{refreshing=false}},2500);
+
+const audioPlayer=new ZDeskAudio.Player();let audioTimer=null,audioSeq=0,audioBusy=false,audioGeneration=0,lastAudio=0,audioStream=null;
+function stopAudio(){recording.stop();$('#recordAudio').disabled=true;audioGeneration++;clearInterval(audioTimer);audioTimer=null;audioPlayer.stop();audioSeq=0;lastAudio=0;audioStream=null;$('#audioLevel').value=0;$('#audioToggle').textContent='Listen to shared audio';$('#audioStatus').textContent='Shared audio off'}
+let recordingURL=null;
+function discardRecording(){if(recordingURL)URL.revokeObjectURL(recordingURL);recordingURL=null;$('#downloadRecording').hidden=true;$('#downloadRecording').removeAttribute('href');$('#discardRecording').hidden=true}
+const recording=new ZDeskRecording.Recording({onState:(state,value)=>{
+ const active=state==='recording'||state==='finishing';$('#recordAudio').disabled=active||audioPlayer.context?.state!=='running';$('#stopRecording').hidden=!active;$('#stopRecording').disabled=state==='finishing';
+ $('#recordingStatus').textContent=state==='recording'?'● Recording · '+Math.floor(value/60)+':'+String(value%60).padStart(2,'0'):String(value);$('#recordingStatus').style.color=active?'#ffbdc6':'';
+},onReady:(blob,extension)=>{discardRecording();recordingURL=URL.createObjectURL(blob);const link=$('#downloadRecording');link.href=recordingURL;link.download='ZDesk-audio-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+extension;link.hidden=false;$('#discardRecording').hidden=false}});
+$('#recordAudio').onclick=()=>{try{recording.start(audioPlayer.context,audioPlayer.gain);discardRecording()}catch(e){$('#recordingStatus').textContent=e.message}};
+$('#stopRecording').onclick=()=>recording.stop();
+$('#discardRecording').onclick=()=>{discardRecording();$('#recordingStatus').textContent='Recording discarded'};
+$('#audioVolume').oninput=e=>audioPlayer.setVolume(e.target.value);
+$('#audioToggle').onclick=async()=>{const button=$('#audioToggle');if(audioPlayer.context?.state==='running'){stopAudio();return}if(!selected)return;button.disabled=true;try{await audioPlayer.start();if(!audioTimer){const generation=++audioGeneration;audioTimer=setInterval(()=>pollAudio(generation),180);pollAudio(generation)}button.textContent='Stop listening';$('#recordAudio').disabled=recording.active||recording.finishing;$('#audioStatus').textContent='Waiting for audio from the remote computer…'}catch(e){stopAudio();$('#audioStatus').textContent=e.message}finally{button.disabled=false}};
+async function pollAudio(generation){if(audioBusy||!selected||!audioPlayer.context)return;audioBusy=true;const id=selected;try{const data=await api('devices/'+id+'/audio?after='+audioSeq);if(id!==selected||generation!==audioGeneration)return;if(data.stream&&audioStream!==data.stream){audioStream=data.stream;audioSeq=0;lastAudio=0;audioPlayer.reset()}if(audioPlayer.context.state!=='running'){$('#audioToggle').textContent='Resume shared audio';$('#audioStatus').textContent='Playback paused by the browser. Tap Resume shared audio.';return}let peak=0;for(const chunk of (audioSeq===0?ZDeskAudio.recentChunks(data.chunks):data.chunks)){if(chunk.seq<=audioSeq)continue;const pcm=audioPlayer.push(chunk.wav);if(!pcm)break;audioSeq=chunk.seq;peak=Math.max(peak,pcm.peak);lastAudio=Date.now()}$('#audioLevel').value=peak;const state=data.status||{};$('#audioStatus').textContent=state.state==='error'?'Remote audio: '+state.message:Date.now()-lastAudio<2500?(peak>.001?'Receiving live '+(state.source==='microphone'?'microphone audio':state.source==='both'?'system + microphone audio':'system audio')+'':'Receiving silence · the shared audio source is quiet'):state.message||'Waiting for system audio. Enable sharing in the Windows companion.'}catch(e){if(generation===audioGeneration)$('#audioStatus').textContent='Audio unavailable. Check that the PC is online and audio sharing is enabled. '+e.message}finally{audioBusy=false}}
+async function raw(path,method='GET',body,headers={}){const r=await fetch('/api/'+path,{method,body,headers:{Authorization:'Bearer '+password,...headers}});if(!r.ok)throw Error('File request failed ('+r.status+'); check local permission.');return r}
+$('#uploadButton').onclick=async()=>{const file=$('#uploadFile').files[0];if(!selected||!file)return;if(file.size>20*1024*1024){notice('File limit is 20 MB.');return}try{await raw('devices/'+selected+'/files','POST',file,{'Content-Type':'application/octet-stream','X-Filename':file.name});notice('File queued. The companion will save it in ZDesk/Inbox.');await refreshFiles()}catch(e){notice(e.message)}};
+async function refreshFiles(){if(!selected)return;const id=selected;try{const files=await api('devices/'+id+'/shares');const transfers=await api('devices/'+id+'/transfers');if(id!==selected)return;$('#sharedFiles').replaceChildren();for(const f of files){const b=document.createElement('button');b.className='secondary';b.textContent='Request '+f.name+' ('+Math.ceil(f.size/1024)+' KB)';b.onclick=async()=>{try{await api('devices/'+id+'/files/request','POST',{name:f.name});notice('Download requested. Refresh files shortly for the download button.');await refreshFiles()}catch(e){notice(e.message)}};$('#sharedFiles').append(b)}if(!files.length)$('#sharedFiles').textContent='No files published. Place files in ZDesk/Shared on the remote PC.';$('#transfers').replaceChildren();for(const t of transfers){const row=document.createElement('p');row.textContent=t.name+' · '+t.direction+' · '+t.status+' ';if(t.status==='ready'){const b=document.createElement('button');b.textContent='Download';b.onclick=async()=>{try{const r=await raw('devices/'+id+'/files/'+t.id);const u=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=u;a.download=t.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),10000)}catch(e){notice(e.message)}};row.append(b)}$('#transfers').append(row)}}catch(e){notice(e.message)}}
+$('#refreshFiles').onclick=refreshFiles;
+$('#auditButton').onclick=async()=>{try{const rows=await api('audit');$('#auditLog').replaceChildren();for(const item of rows.slice(0,30)){const p=document.createElement('p');p.textContent=new Date(item.time*1000).toLocaleString()+' · '+item.device+' · '+item.event;$('#auditLog').append(p)}}catch(e){notice(e.message)}};
+
+</script></html>
+
