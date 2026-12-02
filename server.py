@@ -391,3 +391,123 @@ def rotate_compliance_region():
         'timestamp': time.time(),
         'compliance_code': f'GEO-ROTATION-{target_region.upper().replace("-", "_")}'
     })
+
+@app.route('/api/iproyal/credentials', methods=['GET', 'POST', 'PUT', 'DELETE'])
+@admin
+def manage_iproyal_credentials():
+    """Manage IPRoyal credentials for devices."""
+    if request.method == 'GET':
+        device_id = request.args.get('device_id')
+        return jsonify(privacy_vault.get_device_credentials(device_id))
+    
+    elif request.method == 'POST':
+        data = request.get_json()
+        device_id = data.get('device_id')
+        protocol = data.get('protocol')
+        username = data.get('username')
+        password = data.get('password')
+        rotation_enabled = data.get('rotation_enabled', False)
+        
+        if not all([device_id, protocol in ['http', 'socks5'], username, password]):
+            abort(400)
+        
+        try:
+            privacy_vault.set_device_credentials(device_id, protocol, username, password, rotation_enabled)
+            audit(device_id, 'iproyal_credentials_set')
+            return jsonify({'status': 'saved'})
+        except Exception:
+            abort(500)
+    
+    elif request.method == 'PUT':
+        data = request.get_json()
+        protocol = data.get('protocol')
+        username = data.get('username')
+        password = data.get('password')
+        rotation_enabled = data.get('rotation_enabled', False)
+        
+        if not all([protocol in ['http', 'socks5'], username, password]):
+            abort(400)
+        
+        try:
+            privacy_vault.push_to_all_devices(protocol, username, password, rotation_enabled)
+            audit('dashboard', 'iproyal_credentials_pushed_to_all')
+            return jsonify({'status': 'pushed_to_all'})
+        except Exception:
+            abort(500)
+    
+    elif request.method == 'DELETE':
+        device_id = request.args.get('device_id')
+        if not device_id:
+            abort(400)
+        
+        try:
+            privacy_vault.delete_device_credentials(device_id)
+            audit(device_id, 'iproyal_credentials_deleted')
+            return jsonify({'status': 'deleted'})
+        except Exception:
+            abort(500)
+
+@app.post('/api/iproyal/rotation/<device_id>/enable')
+@admin
+def enable_iproyal_rotation(device_id):
+    """Enable rotation for a specific device."""
+    with lock:
+        d = devices.get(device_id)
+        if not d:
+            abort(404)
+        
+        # Get credentials and enable rotation
+        creds = privacy_vault.get_device_credentials(device_id)
+        if not creds:
+            abort(404)
+        
+        privacy_vault.set_device_credentials(
+            device_id,
+            creds.get('protocol'),
+            creds.get('username'),
+            creds.get('password'),
+            rotation_enabled=True
+        )
+        
+        audit(device_id, 'iproyal_rotation_enabled')
+        return jsonify({'status': 'rotation_enabled'})
+
+@app.post('/api/iproyal/rotation/<device_id>/disable')
+@admin
+def disable_iproyal_rotation(device_id):
+    """Disable rotation for a specific device."""
+    with lock:
+        d = devices.get(device_id)
+        if not d:
+            abort(404)
+        
+        # Get credentials and disable rotation
+        creds = privacy_vault.get_device_credentials(device_id)
+        if not creds:
+            abort(404)
+        
+        privacy_vault.set_device_credentials(
+            device_id,
+            creds.get('protocol'),
+            creds.get('username'),
+            creds.get('password'),
+            rotation_enabled=False
+        )
+        
+        audit(device_id, 'iproyal_rotation_disabled')
+        return jsonify({'status': 'rotation_disabled'})
+
+@app.get('/api/iproyal/status/<device_id>')
+@admin
+def get_iproyal_status(device_id):
+    """Get IPRoyal rotation status for a device."""
+    creds = privacy_vault.get_device_credentials(device_id)
+    if not creds:
+        return jsonify({'has_credentials': False})
+    
+    return jsonify({
+        'has_credentials': True,
+        'protocol': creds.get('protocol'),
+        'rotation_enabled': creds.get('rotation_enabled', False),
+        'updated': creds.get('updated')
+    })
