@@ -193,6 +193,11 @@ def logout():
     session.pop('user', None)
     return redirect(url_for('index'))
 
+@app.get('/api/auth-check')
+@login_required
+def auth_check():
+    return jsonify(authenticated=True)
+
 @app.route('/api/devices', methods=['GET'])
 @login_required
 def get_devices():
