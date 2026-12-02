@@ -107,3 +107,38 @@ def install(app, admin, device, devices, lock, db):
                 abort(404)
             db.execute("UPDATE privacy_batches SET cancelled=? WHERE id=? AND cancelled IS NULL AND expires>?", (time.time(),key,time.time()))
         return '', 204
+
+    with lock:
+        # Add compliance testing tables
+        db.execute("""CREATE TABLE IF NOT EXISTS compliance_schedules (
+            id INTEGER PRIMARY KEY,
+            name TEXT UNIQUE NOT NULL,
+            config_json TEXT NOT NULL,
+            created REAL NOT NULL,
+            enabled INTEGER DEFAULT 1,
+            last_run REAL,
+            next_run REAL
+        )""")
+        
+        db.execute("""CREATE TABLE IF NOT EXISTS compliance_results (
+            id INTEGER PRIMARY KEY,
+            device_id TEXT NOT NULL,
+            test_type TEXT NOT NULL,
+            region TEXT NOT NULL,
+            exit_ip TEXT,
+            success INTEGER NOT NULL,
+            timestamp REAL NOT NULL,
+            raw_data TEXT,
+            compliance_code TEXT
+        )""")
+        
+        db.execute("""CREATE TABLE IF NOT EXISTS compliance_rotations (
+            id INTEGER PRIMARY KEY,
+            device_id TEXT NOT NULL,
+            from_region TEXT,
+            to_region TEXT NOT NULL,
+            timestamp REAL NOT NULL,
+            reason TEXT
+        )""")
+        
+        db.commit()
