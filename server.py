@@ -278,3 +278,116 @@ if __name__ == '__main__':
     host = os.environ.get('TYDESK_HOST','127.0.0.1')
     print('ZDesk dashboard: http://' + host + ':8787')
     serve(app, host=host, port=int(os.environ.get('PORT', '8787')), threads=16)
+
+@app.route('/api/compliance/schedule', methods=['POST'])
+@admin
+def schedule_compliance_test():
+    """Schedule automated compliance testing"""
+    data = request.get_json()
+    if not isinstance(data, dict):
+        abort(400)
+    
+    schedule_config = {
+        'name': data.get('name', 'compliance_test'),
+        'test_types': data.get('test_types', ['http', 'tls']),
+        'schedule': data.get('schedule', {'type': 'daily', 'time': '02:00'}),
+        'regions': data.get('regions', ['us-east', 'eu-central']),
+        'device_ids': data.get('device_ids', []),
+        'enabled': data.get('enabled', True)
+    }
+    
+    # Store schedule in database
+    with lock:
+        cursor = db.cursor()
+        cursor.execute('''
+            INSERT INTO compliance_schedules 
+            (name, config_json, created, enabled)
+            VALUES (?, ?, ?, ?)
+        ''', (
+            schedule_config['name'],
+            json.dumps(schedule_config),
+            time.time(),
+            int(schedule_config['enabled'])
+        ))
+        db.commit()
+    
+    return jsonify({'id': cursor.lastrowid, 'status': 'scheduled'})
+
+@app.route('/api/compliance/results', methods=['GET'])
+@admin
+def get_compliance_results():
+    """Get compliance test results"""
+    device_id = request.args.get('device_id')
+    limit = min(int(request.args.get('limit', 100)), 1000)
+    
+    with lock:
+        if device_id:
+            cursor = db.execute('''
+                SELECT * FROM compliance_results 
+                WHERE device_id = ? 
+                ORDER BY timestamp DESC 
+                LIMIT ?
+            ''', (device_id, limit))
+        else:
+            cursor = db.execute('''
+                SELECT * FROM compliance_results 
+                ORDER BY timestamp DESC 
+                LIMIT ?
+            ''', (limit,))
+        
+        results = []
+        for row in cursor.fetchall():
+            results.append({
+                'id': row[0],
+                'device_id': row[1],
+                'test_type': row[2],
+                'region': row[3],
+                'exit_ip': row[4],
+                'success': bool(row[5]),
+                'timestamp': row[6],
+                'raw_data': json.loads(row[7]) if row[7] else None
+            })
+    
+    return jsonify(results)
+
+@app.route('/api/compliance/rotate', methods=['POST'])
+@admin
+def rotate_compliance_region():
+    """Rotate geographic compliance testing region"""
+    data = request.get_json()
+    device_id = data.get('device_id')
+    target_region = data.get('region')
+    
+    if not device_id or not target_region:
+        abort(400)
+    
+    with lock:
+        if device_id not in devices:
+            abort(404)
+        
+        # Log rotation event
+        audit(device_id, f'geographic_rotation to {target_region}')
+        
+        # Store rotation in database
+        cursor = db.cursor()
+        cursor.execute('''
+            INSERT INTO compliance_rotations 
+            (device_id, from_region, to_region, timestamp)
+            VALUES (?, ?, ?, ?)
+        ''', (
+            device_id,
+            devices[device_id].get('current_region', 'unknown'),
+            target_region,
+            time.time()
+        ))
+        db.commit()
+        
+        # Update device's current region
+        devices[device_id]['current_region'] = target_region
+    
+    return jsonify({
+        'device_id': device_id,
+        'region': target_region,
+        'timestamp': time.time(),
+        'compliance_code': f'GEO-ROTATION-{target_region.upper().replace("-", "_")}'
+    })
