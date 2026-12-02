@@ -1,4 +1,4 @@
-"""Interactive Windows privacy probe. No system proxy changes or background service."""
+"""Interactive Windows privacy probe with automatic dashboard credential fetching."""
 import getpass
 import ipaddress
 import json
@@ -6,6 +6,7 @@ import time
 from urllib.parse import quote
 import requests
 import privacy_vault
+import local_settings
 
 SERVER = "https://zdesk-backup.onrender.com"
 TARGET = "https://ipinfo.io/json"
@@ -37,10 +38,89 @@ def probe(protocol, username, password):
                     f"TLS certificate and hostname: verified by Requests trust store\n"
                     f"Response body: {len(body)} bytes (excludes transport overhead)")
 
+def run_test_and_report(device_id, token, protocol, username, password, server_url):
+    try:
+        report = probe(protocol, username, password)
+        success = True
+    except Exception as exc:
+        report = f"Test failed: {type(exc).__name__}: {exc}"
+        success = False
+    
+    print(f"\n{report}\n")
+    
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.post(
+                f"{server_url}/api/devices/{quote(device_id, safe='')}/privacy-results",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "protocol": protocol,
+                    "success": success,
+                    "report": report[:4096]
+                },
+                timeout=(8, 8)
+            )
+            
+            if response.status_code == 204:
+                print("✓ Result automatically submitted to dashboard")
+            else:
+                print(f"✗ Dashboard submission failed: HTTP {response.status_code}")
+    except Exception:
+        print("✗ Dashboard unavailable")
+    
+    return 0 if success else 1
+
 def main():
     print("ZDesk Windows local privacy diagnostic")
     print("One HTTPS request through IPRoyal; no system proxy or mirroring changes.")
-    print("Proxy authentication is not encrypted on the first hop. Use a trusted network.")
+    
+    device_id = None
+    token = None
+    server_url = SERVER
+    
+    try:
+        saved = local_settings.load()
+        if saved:
+            device_id = saved.get('id')
+            token = saved.get('token')
+            server_url = saved.get('url', SERVER)
+            
+            with requests.Session() as session:
+                session.trust_env = False
+                response = session.get(
+                    f"{server_url}/api/iproyal/status/{device_id}",
+                    headers={"Authorization": f"Bearer {token}"},
+                    timeout=(5, 5)
+                )
+                
+                if response.status_code == 200:
+                    status = response.json()
+                    if status.get('has_credentials'):
+                        cred_response = session.get(
+                            f"{server_url}/api/iproyal/credentials?device_id={device_id}",
+                            headers={"Authorization": f"Bearer {token}"},
+                            timeout=(5, 5)
+                        )
+                        
+                        if cred_response.status_code == 200:
+                            creds = cred_response.json()
+                            if isinstance(creds, dict) and creds.get(device_id):
+                                device_creds = creds[device_id]
+                                protocol = device_creds.get('protocol')
+                                username = device_creds.get('username')
+                                password = device_creds.get('password')
+                                
+                                print("Using IPRoyal credentials from dashboard")
+                                print(f"Protocol: {protocol}")
+                                print(f"Rotation: {'Enabled' if device_creds.get('rotation_enabled') else 'Disabled'}")
+                                print("Running diagnostic...")
+                                
+                                return run_test_and_report(device_id, token, protocol, username, password, server_url)
+    except Exception:
+        pass
+    
+    print("\nDashboard credentials not available. Manual mode:")
     action = input("Profile: [n]ew, [l]oad saved, [f]orget saved (default new): ").strip().lower()
     if action == "f":
         try:
@@ -85,7 +165,7 @@ def main():
     try:
         report = probe(protocol, username, password)
         success = True
-    except (requests.RequestException, ValueError, KeyError, TypeError, OSError) as exc:
+    except Exception as exc:
         report = "Test failed: " + type(exc).__name__ + ". Check credentials and connectivity."
         success = False
     finally:
