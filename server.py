@@ -166,22 +166,9 @@ def index():
     return render_template('index.html', durable_devices=False)
 
 @app.route('/dashboard')
-@login_required
 def dashboard():
-    total_devices = Device.query.count()
-    total_results = PrivacyResult.query.count()
-    active_proxies = Device.query.filter_by(iproyal_configured=True).count()
-    
-    recent_results = PrivacyResult.query.order_by(
-        PrivacyResult.timestamp.desc()
-    ).limit(20).all()
-    
-    return render_template('dashboard.html',
-                         total_devices=total_devices,
-                         total_results=total_results,
-                         active_proxies=active_proxies,
-                         recent_results=recent_results,
-                         current_user=current_user)
+    # Serve the password-gated shell; protected APIs still require Bearer auth.
+    return render_template('index.html', durable_devices=False)
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
