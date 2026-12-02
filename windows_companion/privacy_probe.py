@@ -1,202 +1,371 @@
-"""Interactive Windows privacy probe with automatic dashboard credential fetching."""
-import getpass
-import ipaddress
+#!/usr/bin/env python3
+import requests
 import json
 import time
-from urllib.parse import quote
-import requests
-import privacy_vault
-import local_settings
+import subprocess
+import platform
+import os
+import sys
+import sqlite3
+from datetime import datetime
+from cryptography.fernet import Fernet
+import hashlib
+import socket
+import uuid
 
-SERVER = "https://zdesk-backup.onrender.com"
-TARGET = "https://ipinfo.io/json"
-MAX_BODY = 16384
+API_BASE_URL = "http://localhost:5000"
+DEVICE_ID = None
+iproyal_creds_cache = None
 
-def probe(protocol, username, password):
-    if protocol not in ("http", "socks5"):
-        raise ValueError("Unsupported protocol")
-    scheme = "http" if protocol == "http" else "socks5h"
-    port = 12321 if protocol == "http" else 32325
-    proxy = f"{scheme}://{quote(username, safe='')}:{quote(password, safe='')}@geo.iproyal.com:{port}"
-    start = time.monotonic()
-    with requests.Session() as session:
-        session.trust_env = False
-        with session.get(TARGET, proxies={"https": proxy}, timeout=(8, 8),
-                         allow_redirects=False, stream=True, verify=True) as response:
-            if response.status_code != 200:
-                raise ValueError("Diagnostic endpoint did not return HTTP 200")
-            body = bytearray()
-            for chunk in response.iter_content(1024):
-                if time.monotonic() - start > 25 or len(body) + len(chunk) > MAX_BODY:
-                    raise ValueError("Diagnostic response exceeded limits")
-                body.extend(chunk)
-            data = json.loads(body)
-            address = str(ipaddress.ip_address(data["ip"]))
-            location = " ".join(str(data.get(k, ""))[:100] for k in ("city", "region", "country"))
-            return (f"Proxy HTTPS verified • {round((time.monotonic()-start)*1000)} ms\n"
-                    f"Exit IP: {address}\nLocation: {location}\n"
-                    f"TLS certificate and hostname: verified by Requests trust store\n"
-                    f"Response body: {len(body)} bytes (excludes transport overhead)")
-
-def run_test_and_report(device_id, token, protocol, username, password, server_url):
-    try:
-        report = probe(protocol, username, password)
-        success = True
-    except Exception as exc:
-        report = f"Test failed: {type(exc).__name__}: {exc}"
-        success = False
+class PrivacyProbe:
+    def __init__(self):
+        self.device_id = self.get_device_id()
+        self.results = {
+            "device_id": self.device_id,
+            "timestamp": datetime.now().isoformat(),
+            "network_tests": {},
+            "privacy_checks": {},
+            "iproyal_status": {}
+        }
     
-    print(f"\n{report}\n")
+    def get_device_id(self):
+        global DEVICE_ID
+        if DEVICE_ID:
+            return DEVICE_ID
+        
+        try:
+            with sqlite3.connect("privacy.db") as conn:
+                cursor = conn.cursor()
+                cursor.execute("CREATE TABLE IF NOT EXISTS device (id TEXT PRIMARY KEY, created TIMESTAMP)")
+                cursor.execute("SELECT id FROM device LIMIT 1")
+                row = cursor.fetchone()
+                if row:
+                    DEVICE_ID = row[0]
+                    return DEVICE_ID
+                
+                new_id = str(uuid.uuid4())
+                cursor.execute("INSERT INTO device (id, created) VALUES (?, ?)", 
+                             (new_id, datetime.now()))
+                DEVICE_ID = new_id
+                conn.commit()
+                return new_id
+        except Exception as e:
+            return f"device-{socket.gethostname()}-{int(time.time())}"
     
-    try:
-        with requests.Session() as session:
-            session.trust_env = False
-            response = session.post(
-                f"{server_url}/api/devices/{quote(device_id, safe='')}/privacy-results",
-                headers={"Authorization": f"Bearer {token}"},
-                json={
-                    "protocol": protocol,
-                    "success": success,
-                    "report": report[:4096]
-                },
-                timeout=(8, 8)
+    def get_iproyal_credentials(self, force_refresh=False):
+        global iproyal_creds_cache
+        
+        if iproyal_creds_cache and not force_refresh:
+            return iproyal_creds_cache
+        
+        try:
+            url = f"{API_BASE_URL}/api/iproyal/status/{self.device_id}"
+            response = requests.get(url, timeout=10)
+            if response.status_code == 200:
+                status = response.json()
+                if status.get('has_credentials'):
+                    creds_url = f"{API_BASE_URL}/api/iproyal/credentials?device_id={self.device_id}"
+                    cred_response = requests.get(creds_url, timeout=10)
+                    if cred_response.status_code == 200:
+                        device_creds = cred_response.json().get(self.device_id, {})
+                        
+                        if device_creds.get('username'):
+                            decrypted_creds = {
+                                'protocol': device_creds.get('protocol', 'http'),
+                                'username': device_creds.get('username'),
+                                'password': device_creds.get('password'),
+                                'hostname': device_creds.get('hostname', 'geo.iproyal.com'),
+                                'port': device_creds.get('port', 12321),
+                                'rotation_enabled': device_creds.get('rotation_enabled', True)
+                            }
+                            iproyal_creds_cache = decrypted_creds
+                            return decrypted_creds
+        except Exception as e:
+            pass
+        
+        return None
+    
+    def decrypt_credential_if_needed(self, encrypted_value):
+        if not encrypted_value:
+            return ""
+        
+        try:
+            if encrypted_value.startswith('gAAAAA'):
+                key_path = os.path.join(os.path.dirname(__file__), 'iproyal_key.key')
+                if os.path.exists(key_path):
+                    with open(key_path, 'rb') as f:
+                        key = f.read()
+                    cipher = Fernet(key)
+                    return cipher.decrypt(encrypted_value.encode()).decode()
+        except:
+            pass
+        
+        return encrypted_value
+    
+    def test_iproyal_connection(self):
+        iproyal_status = {
+            "connected": False,
+            "error": None,
+            "ip_address": None,
+            "response_time_ms": None,
+            "rotation_working": False
+        }
+        
+        creds = self.get_iproyal_credentials()
+        if not creds:
+            iproyal_status["error"] = "No IPRoyal credentials configured"
+            return iproyal_status
+        
+        try:
+            username = self.decrypt_credential_if_needed(creds.get('username'))
+            password = self.decrypt_credential_if_needed(creds.get('password'))
+            
+            proxy_url = f"{creds['protocol']}://{username}:{password}@{creds['hostname']}:{creds['port']}"
+            
+            proxies = {
+                'http': proxy_url,
+                'https': proxy_url
+            }
+            
+            test_start = time.time()
+            
+            response = requests.get(
+                'https://ipv4.icanhazip.com',
+                proxies=proxies,
+                timeout=20,
+                headers={'User-Agent': 'Mozilla/5.0'}
             )
             
-            if response.status_code == 204:
-                print("✓ Result automatically submitted to dashboard")
-            else:
-                print(f"✗ Dashboard submission failed: HTTP {response.status_code}")
-    except Exception:
-        print("✗ Dashboard unavailable")
-    
-    return 0 if success else 1
-
-def main():
-    print("ZDesk Windows local privacy diagnostic")
-    print("One HTTPS request through IPRoyal; no system proxy or mirroring changes.")
-    
-    device_id = None
-    token = None
-    server_url = SERVER
-    
-    try:
-        saved = local_settings.load()
-        if saved:
-            device_id = saved.get('id')
-            token = saved.get('token')
-            server_url = saved.get('url', SERVER)
+            test_time = (time.time() - test_start) * 1000
             
-            with requests.Session() as session:
-                session.trust_env = False
-                response = session.get(
-                    f"{server_url}/api/iproyal/status/{device_id}",
-                    headers={"Authorization": f"Bearer {token}"},
-                    timeout=(5, 5)
+            if response.status_code == 200:
+                ip_address = response.text.strip()
+                iproyal_status["connected"] = True
+                iproyal_status["ip_address"] = ip_address
+                iproyal_status["response_time_ms"] = round(test_time, 2)
+                
+                iproyal_status["credentials"] = {
+                    "hostname": creds['hostname'],
+                    "port": creds['port'],
+                    "protocol": creds['protocol'],
+                    "has_username": bool(username),
+                    "has_password": bool(password)
+                }
+                
+                second_test = requests.get(
+                    'https://api.ipify.org?format=json',
+                    proxies=proxies,
+                    timeout=10
                 )
                 
-                if response.status_code == 200:
-                    status = response.json()
-                    if status.get('has_credentials'):
-                        cred_response = session.get(
-                            f"{server_url}/api/iproyal/credentials?device_id={device_id}",
-                            headers={"Authorization": f"Bearer {token}"},
-                            timeout=(5, 5)
-                        )
-                        
-                        if cred_response.status_code == 200:
-                            creds = cred_response.json()
-                            if isinstance(creds, dict) and creds.get(device_id):
-                                device_creds = creds[device_id]
-                                protocol = device_creds.get('protocol')
-                                username = device_creds.get('username')
-                                password = device_creds.get('password')
-                                
-                                print("Using IPRoyal credentials from dashboard")
-                                print(f"Protocol: {protocol}")
-                                print(f"Rotation: {'Enabled' if device_creds.get('rotation_enabled') else 'Disabled'}")
-                                print("Running diagnostic...")
-                                
-                                return run_test_and_report(device_id, token, protocol, username, password, server_url)
-    except Exception:
-        pass
+                if second_test.status_code == 200:
+                    second_ip = second_test.json().get('ip')
+                    iproyal_status["rotation_working"] = (ip_address != second_ip)
+                    iproyal_status["second_ip"] = second_ip
+            
+            else:
+                iproyal_status["error"] = f"HTTP {response.status_code}"
+        
+        except requests.exceptions.Timeout:
+            iproyal_status["error"] = "Connection timeout"
+        except requests.exceptions.ProxyError as e:
+            iproyal_status["error"] = f"Proxy error: {str(e)}"
+        except requests.exceptions.ConnectionError as e:
+            iproyal_status["error"] = f"Connection failed: {str(e)}"
+        except Exception as e:
+            iproyal_status["error"] = f"Unexpected error: {str(e)}"
+        
+        return iproyal_status
     
-    print("\nDashboard credentials not available. Manual mode:")
-    action = input("Profile: [n]ew, [l]oad saved, [f]orget saved (default new): ").strip().lower()
-    if action == "f":
+    def test_local_network(self):
+        network_info = {
+            "timestamp": datetime.now().isoformat(),
+            "public_ip": None,
+            "public_ip_api": None,
+            "dns_leak": [],
+            "webrtc_leak": False,
+            "http_headers": {}
+        }
+        
         try:
-            privacy_vault.forget()
-            print("Saved profile removed.")
-            return 0
-        except Exception:
-            print("Could not remove saved profile.")
-            return 2
-    if action == "l":
+            public_ip_response = requests.get('https://api.ipify.org?format=json', timeout=10)
+            if public_ip_response.status_code == 200:
+                network_info["public_ip"] = public_ip_response.json().get('ip')
+        except:
+            pass
+        
         try:
-            profile = privacy_vault.load()
-            if profile is None:
-                print("No saved profile.")
-                return 2
-            protocol, username, password = (profile[k] for k in ("protocol", "username", "password"))
-            del profile
-        except Exception:
-            print("Unable to decrypt saved profile under this Windows account.")
-            return 2
-    elif action in ("", "n"):
-        protocol = input("Protocol (http/socks5): ").strip().lower()
-        if protocol not in ("http", "socks5"):
-            print("Unsupported protocol.")
-            return 2
-        username = getpass.getpass("Provider-generated proxy username: ")
-        password = getpass.getpass("Proxy password: ")
-        if not username or not password:
-            print("Credentials required.")
-            return 2
-        if input("Save this profile using Windows DPAPI? [y/N] ").strip().lower() == "y":
+            public_ip_api = requests.get('https://ipv4.icanhazip.com', timeout=10)
+            if public_ip_api.status_code == 200:
+                network_info["public_ip_api"] = public_ip_api.text.strip()
+        except:
+            pass
+        
+        network_info["hostname"] = socket.gethostname()
+        network_info["platform"] = platform.platform()
+        
+        return network_info
+    
+    def detect_proxy_settings(self):
+        proxies = {}
+        
+        # System proxy detection
+        system_proxy = os.environ.get('HTTP_PROXY') or os.environ.get('HTTPS_PROXY')
+        if system_proxy:
+            proxies["system_proxy"] = system_proxy
+        
+        # Windows proxy detection
+        if platform.system() == 'Windows':
             try:
-                privacy_vault.save(protocol, username, password)
-            except Exception:
-                print("Unable to save encrypted profile; no plaintext fallback.")
-                return 2
-    else:
-        print("Unknown profile action.")
-        return 2
-    if input("Run this one diagnostic? [y/N] ").strip().lower() != "y":
-        return 0
-    try:
-        report = probe(protocol, username, password)
-        success = True
-    except Exception as exc:
-        report = "Test failed: " + type(exc).__name__ + ". Check credentials and connectivity."
-        success = False
-    finally:
-        del username, password
-    print(report)
-    if input("Submit result to paired ZDesk Backup dashboard? [y/N] ").strip().lower() == "y":
-        identity = input("Existing paired device ID: ").strip()
-        token = getpass.getpass("Existing device authentication token: ")
-        if not identity or not token or len(identity) > 128:
-            print("Missing or invalid pairing details.")
-            return 2
+                import winreg
+                reg = winreg.ConnectRegistry(None, winreg.HKEY_CURRENT_USER)
+                key_path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+                key = winreg.OpenKey(reg, key_path, 0, winreg.KEY_READ)
+                
+                proxy_enable, _ = winreg.QueryValueEx(key, "ProxyEnable")
+                if proxy_enable == 1:
+                    proxy_server, _ = winreg.QueryValueEx(key, "ProxyServer")
+                    proxies["windows_proxy"] = proxy_server
+                
+                winreg.CloseKey(key)
+            except:
+                pass
+        
+        return proxies
+    
+    def submit_results(self):
         try:
-            with requests.Session() as session:
-                session.trust_env = False
-                response = session.post(SERVER + "/api/devices/" + quote(identity, safe="") + "/privacy-results",
-                    headers={"Authorization": "Bearer " + token},
-                    json={"protocol": protocol, "success": success, "report": report},
-                    timeout=(8, 8), allow_redirects=False)
-                if response.status_code != 204:
-                    print("Report rejected: HTTP", response.status_code)
-                    return 2
-                print("Report saved.")
-        except requests.RequestException:
-            print("Dashboard upload unavailable.")
-            return 2
-        finally:
-            del token
-    return 0 if success else 1
+            self.results["iproyal_status"] = self.test_iproyal_connection()
+            self.results["network_tests"] = self.test_local_network()
+            self.results["proxies_detected"] = self.detect_proxy_settings()
+            
+            url = f"{API_BASE_URL}/api/results"
+            headers = {'Content-Type': 'application/json'}
+            
+            response = requests.post(
+                url,
+                json=self.results,
+                headers=headers,
+                timeout=15
+            )
+            
+            return {
+                "submitted": response.status_code == 200 or response.status_code == 201,
+                "status_code": response.status_code,
+                "response": response.json() if response.status_code < 400 else response.text
+            }
+            
+        except Exception as e:
+            return {
+                "submitted": False,
+                "error": str(e)
+            }
+    
+    def get_rotation_status(self):
+        try:
+            url = f"{API_BASE_URL}/api/iproyal/status/{self.device_id}"
+            response = requests.get(url, timeout=5)
+            if response.status_code == 200:
+                status = response.json()
+                return status.get('rotation_enabled', False)
+        except:
+            return False
+        return False
+    
+    def enable_iproyal_rotation(self):
+        try:
+            url = f"{API_BASE_URL}/api/iproyal/rotation/{self.device_id}/enable"
+            response = requests.post(url, timeout=5)
+            return response.status_code == 200
+        except:
+            return False
+    
+    def disable_iproyal_rotation(self):
+        try:
+            url = f"{API_BASE_URL}/api/iproyal/rotation/{self.device_id}/disable"
+            response = requests.post(url, timeout=5)
+            return response.status_code == 200
+        except:
+            return False
+
+def main():
+    import argparse
+    
+    parser = argparse.ArgumentParser(description='Privacy probe for network diagnostics')
+    parser.add_argument('--test-iproyal', action='store_true', help='Test IPRoyal proxy connection')
+    parser.add_argument('--enable-rotation', action='store_true', help='Enable IPRoyal rotation')
+    parser.add_argument('--disable-rotation', action='store_true', help='Disable IPRoyal rotation')
+    parser.add_argument('--submit', action='store_true', help='Submit results to dashboard')
+    parser.add_argument('--status', action='store_true', help='Check current status')
+    parser.add_argument('--device-id', type=str, help='Specify device ID')
+    
+    args = parser.parse_args()
+    
+    if args.device_id:
+        global DEVICE_ID
+        DEVICE_ID = args.device_id
+    
+    probe = PrivacyProbe()
+    
+    if args.test_iproyal:
+        print("Testing IPRoyal connection...")
+        result = probe.test_iproyal_connection()
+        print(json.dumps(result, indent=2))
+        
+        if result.get("connected"):
+            print(f"\n✅ Connected to IPRoyal via {result['credentials']['hostname']}:{result['credentials']['port']}")
+            print(f"📡 IP Address: {result['ip_address']}")
+            print(f"⚡ Response time: {result['response_time_ms']}ms")
+            if result.get("rotation_working"):
+                print(f"🔄 Rotation working (different IPs: {result['ip_address']} vs {result.get('second_ip')})")
+            else:
+                print("⚠️  Rotation not detected (same IP)")
+        else:
+            print(f"❌ Connection failed: {result.get('error', 'Unknown error')}")
+    
+    elif args.enable_rotation:
+        success = probe.enable_iproyal_rotation()
+        if success:
+            print("✅ IPRoyal rotation enabled")
+        else:
+            print("❌ Failed to enable rotation")
+    
+    elif args.disable_rotation:
+        success = probe.disable_iproyal_rotation()
+        if success:
+            print("✅ IPRoyal rotation disabled")
+        else:
+            print("❌ Failed to disable rotation")
+    
+    elif args.status:
+        creds = probe.get_iproyal_credentials()
+        rotation_status = probe.get_rotation_status()
+        
+        print(f"Device ID: {probe.device_id}")
+        print(f"IPRoyal configured: {'Yes' if creds else 'No'}")
+        if creds:
+            print(f"Hostname: {creds.get('hostname')}:{creds.get('port')}")
+            print(f"Rotation enabled: {creds.get('rotation_enabled', False)}")
+        print(f"Dashboard rotation status: {rotation_status}")
+    
+    elif args.submit:
+        print("Running full diagnostic and submitting results...")
+        result = probe.submit_results()
+        print(json.dumps(result, indent=2))
+        
+        if result.get("submitted"):
+            print("✅ Results submitted successfully to dashboard")
+        else:
+            print(f"❌ Submission failed: {result.get('error', 'Unknown error')}")
+    
+    else:
+        print(f"Privacy Probe v2.0 - Device: {probe.device_id}")
+        print("Usage:")
+        print("  python privacy_probe.py --test-iproyal    Test IPRoyal connection")
+        print("  python privacy_probe.py --enable-rotation Enable IP rotation")
+        print("  python privacy_probe.py --disable-rotation Disable IP rotation")
+        print("  python privacy_probe.py --status          Check current status")
+        print("  python privacy_probe.py --submit          Run diagnostic and submit to dashboard")
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(main())
-    except (KeyboardInterrupt, EOFError):
-        raise SystemExit(130)
+    main()
