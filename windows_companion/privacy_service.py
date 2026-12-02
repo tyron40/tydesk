@@ -614,3 +614,44 @@ def install_service():
 
 if __name__ == '__main__':
     install_service()
+
+def _fetch_iproyal_credentials(self):
+    """Fetch IPRoyal credentials from dashboard."""
+    try:
+        # Load saved pairing
+        saved = local_settings.load()
+        if not saved:
+            self._log("No saved pairing for credential fetch")
+            return None
+        
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.get(
+                f"{saved['url']}/api/iproyal/status/{saved['id']}",
+                headers={"Authorization": f"Bearer {saved['token']}"},
+                timeout=(5, 5)
+            )
+            
+            if response.status_code != 200:
+                return None
+            
+            status = response.json()
+            if not status.get('has_credentials'):
+                return None
+            
+            # Get actual credentials
+            cred_response = session.get(
+                f"{saved['url']}/api/iproyal/credentials?device_id={saved['id']}",
+                headers={"Authorization": f"Bearer {saved['token']}"},
+                timeout=(5, 5)
+            )
+            
+            if cred_response.status_code == 200:
+                creds = cred_response.json()
+                if isinstance(creds, dict) and creds.get(saved['id']):
+                    return creds[saved['id']]
+    except Exception as e:
+        self._log(f"Credential fetch failed: {e}")
+    
+    return None
+
