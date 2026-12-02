@@ -181,8 +181,14 @@ def logout():
     return redirect(url_for('index'))
 
 @app.get('/api/auth-check')
-@login_required
 def auth_check():
+    expected = os.environ.get('TYDESK_PASSWORD', '')
+    if not expected:
+        return jsonify(error='TYDESK_PASSWORD is not configured on this server.'), 500
+    if len(expected) < 16:
+        return jsonify(error='TYDESK_PASSWORD must contain at least 16 characters.'), 500
+    if not current_user.is_authenticated:
+        return unauthorized()
     return jsonify(authenticated=True)
 
 # Independent dashboard connection settings; no proxy or device-control integration.
