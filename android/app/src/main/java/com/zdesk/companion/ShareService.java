@@ -68,10 +68,12 @@ public class ShareService extends Service {
  void stopCamera(){camera=false;if(cameraFeed!=null)cameraFeed.close();notice("Camera off · other selected sharing remains active");if(!screen&&!mic&&!files)stopSelf();}
  String base(){return "/api/devices/"+id;}
  boolean revoked(Exception e){if(e instanceof Api.Failure&&((Api.Failure)e).code==401){Vault.forget(this);main.post(this::stopSelf);return true;}return false;}
+ // Disabled placeholder: no power or display operation is performed.
+ boolean wakeScreen(){return false;}
  void commands(){while(running){
   if(!allowControl||!displayReady()){pause(80);continue;}
   try{JSONArray commands=new JSONArray(api.json(base()+"/commands?wait=8","GET",null));
-   for(int i=0;i<commands.length();i++){JSONObject c=commands.getJSONObject(i);main.post(()->{ControlService service=ControlService.current;if(service!=null&&allowControl&&running&&projectionActive&&displayReady())service.execute(c);});}
+   for(int i=0;i<commands.length();i++){JSONObject c=commands.getJSONObject(i);if("wake".equals(c.optString("type"))){wakeScreen();continue;}main.post(()->{ControlService service=ControlService.current;if(service!=null&&allowControl&&running&&projectionActive&&displayReady())service.execute(c);});}
    if(commands.length()==0)pause(30);
   }catch(Exception e){if(revoked(e))return;pause(150);}
  }}
