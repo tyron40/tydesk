@@ -67,7 +67,17 @@ body.wall-page #wallDevices .wall-preview.phone-preview{width:min(100%,var(--pho
 .is-master .wall-card-actions button:first-child{background:#087fc5;border-color:#38bdf8}
 .wall-picker-host{width:100%}
 .wall-picker-host:empty{display:none}
-@media(min-width:900px){body.wall-page .wall-picker-host:has(#mirrorPicker:not([hidden])){position:absolute;bottom:48px;left:8px;width:min(280px,calc(100vw - 48px));z-index:4;filter:drop-shadow(0 8px 18px #0009)}body.wall-page .device:has(#mirrorPicker:not([hidden])){z-index:4}}
+/* Keep the picker in normal layout flow rather than overlaying neighboring cards. */
+#wallDevices.wall-grid{align-items:start}
+#wallDevices.wall-grid .device:has(#mirrorPicker:not([hidden])){overflow:visible}
+#wallDevices .wall-picker-host{position:static;box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+#wallDevices #mirrorPicker{box-sizing:border-box;width:100%;min-width:0;max-width:100%;overflow-wrap:anywhere}
+#wallDevices #mirrorPicker .row{display:flex;flex-wrap:wrap;gap:8px}
+#wallDevices #mirrorPicker .row button{flex:1 1 110px;min-width:0;white-space:normal}
+#wallDevices #mirrorPickerList{min-width:0;max-height:min(40dvh,360px)!important;overflow:auto;overscroll-behavior:contain}
+#wallDevices #mirrorPickerList label{box-sizing:border-box;min-width:0}
+#wallDevices #mirrorPickerList label input{flex:0 0 auto}
+#wallDevices #mirrorPickerList label span{min-width:0;overflow-wrap:anywhere}
 body.wall-page #wallDevices .device .muted{font-size:11px;margin:0!important}
 body.wall-page #wallDevices .device .wall-card-actions button{min-height:44px}
 body.wall-page #wallDevices .wall-status{font-size:11px;text-align:center;min-height:0;margin:0}
