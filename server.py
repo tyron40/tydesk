@@ -207,6 +207,12 @@ def frame_download(identity):
             headers={'X-Remote-Cursor': d['cursor'],
                      'X-Frame-Seq': str(d.get('frame_seq', 0))})
 
+@app.post('/api/devices/<identity>/wake')
+@admin
+def wake_disabled(identity):
+    # Placeholder only: never queues or delivers a device command.
+    return jsonify(enabled=False, error='Feature disabled'), 403
+
 @app.get('/api/devices/<identity>/commands')
 def commands(identity):
     # A waiting companion receives new touch input as soon as it arrives.
