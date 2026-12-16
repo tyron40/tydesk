@@ -21,8 +21,10 @@ jobs:
         working-directory: ios
         run: |
           xcodebuild -project ZDesk.xcodeproj -scheme ZDesk -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          ditto -c -k --keepParent build/Build/Products/Release-iphoneos/ZDesk.app ZDesk-iOS-unsigned.zip
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ZDesk.app Payload/
+          ditto -c -k --keepParent Payload ZDesk-iOS-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: ZDesk-iOS-unsigned-preview
-          path: ios/ZDesk-iOS-unsigned.zip
+          path: ios/ZDesk-iOS-unsigned.ipa
