@@ -1,0 +1,65 @@
+name: Sign iOS companion preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sign:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      CERTIFICATE: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+      CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+      PROFILE: ${{ secrets.IOS_PROFILE_BASE64 }}
+      TEAM: ${{ vars.IOS_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare signing assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CERTIFICATE" && test -n "$CERT_PASSWORD" && test -n "$PROFILE" && test -n "$TEAM" || { echo "Configure Apple signing secrets and team ID first."; exit 1; }
+          umask 077
+          printf '%s' "$CERTIFICATE" | base64 -D > "$RUNNER_TEMP/signing.p12"
+          printf '%s' "$PROFILE" | base64 -D > "$RUNNER_TEMP/profile.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$RUNNER_TEMP/profile.plist")
+          APP_ID=$(/usr/libexec/PlistBuddy -c 'Print Entitlements:application-identifier' "$RUNNER_TEMP/profile.plist")
+          test "$APP_ID" = "$TEAM.com.zdesk.ioscompanion"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$UUID.mobileprovision"
+          KEYCHAIN="$RUNNER_TEMP/zdesk-signing.keychain-db"
+          KEY_PASSWORD=$(openssl rand -hex 32)
+          security create-keychain -p "$KEY_PASSWORD" "$KEYCHAIN"
+          security unlock-keychain -p "$KEY_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security import "$RUNNER_TEMP/signing.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEY_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/[0-9]+\)/ {print $2; exit}')
+          test -n "$IDENTITY"
+          echo "PROFILE_UUID=$UUID" >> "$GITHUB_ENV"
+          echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+      - name: Generate and sign device build
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project ZDesk.xcodeproj -scheme ZDesk -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" CODE_SIGN_IDENTITY="$SIGN_IDENTITY" build
+          APP=build/Build/Products/Release-iphoneos/ZDesk.app
+          codesign --verify --deep --strict "$APP"
+          test -f "$APP/embedded.mobileprovision"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          ditto -c -k --keepParent Payload ZDesk-iOS.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZDesk-iOS-signed-preview
+          path: ios/ZDesk-iOS.ipa
+          retention-days: 7
+      - name: Remove signing assets
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/zdesk-signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/signing.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist"
