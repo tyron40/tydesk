@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['ios/**', '.github/workflows/ios-app.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   ios:
     runs-on: macos-15
@@ -28,3 +28,24 @@ jobs:
         with:
           name: ZDesk-iOS-unsigned-preview
           path: ios/ZDesk-iOS-unsigned.ipa
+      - name: Publish unsigned IPA for local signing
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,zipfile,subprocess,shutil
+          src=pathlib.Path('ios/ZDesk-iOS-unsigned.ipa')
+          with zipfile.ZipFile(src) as archive:
+              assert archive.testzip() is None
+              assert 'Payload/ZDesk.app/Info.plist' in archive.namelist()
+              assert 'Payload/ZDesk.app/ZDesk' in archive.namelist()
+          root=pathlib.Path('downloads')
+          root.mkdir(exist_ok=True)
+          dest=root/src.name
+          shutil.copyfile(src,dest)
+          (root/'ios-build.json').write_text(json.dumps({'sha256':hashlib.sha256(dest.read_bytes()).hexdigest(),'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'version':'1.0','unsigned':True}))
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add downloads/ZDesk-iOS-unsigned.ipa downloads/ios-build.json
+          git commit -m 'Publish unsigned ZDesk iPhone preview IPA'
+          git pull --rebase origin main
+          git push origin HEAD:main
