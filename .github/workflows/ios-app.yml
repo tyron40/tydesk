@@ -1,0 +1,28 @@
+name: Build iOS companion preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios-app.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compile unsigned device app
+        working-directory: ios
+        run: |
+          xcodebuild -project ZDesk.xcodeproj -scheme ZDesk -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --keepParent build/Build/Products/Release-iphoneos/ZDesk.app ZDesk-iOS-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZDesk-iOS-unsigned-preview
+          path: ios/ZDesk-iOS-unsigned.zip
