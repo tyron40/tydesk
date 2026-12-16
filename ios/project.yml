@@ -17,3 +17,5 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSCameraUsageDescription: "Record a video locally when you choose to open the camera."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record sound locally when you choose to start recording."
