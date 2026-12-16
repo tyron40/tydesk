@@ -37,6 +37,7 @@ struct CompanionView: View {
                     .frame(minHeight: 44)
                 Button("Stop preview", action: stop)
                     .buttonStyle(.bordered).disabled(!recording).frame(minHeight: 44)
+                if !recording { LocalRecording() }
                 if let url = URL(string: server), url.scheme == "https", url.host != nil {
                     Link("Open dashboard", destination: url).frame(minHeight: 44)
                 }
