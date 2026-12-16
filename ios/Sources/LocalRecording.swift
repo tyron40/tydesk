@@ -50,6 +50,7 @@ struct LocalRecording: View {
         .sheet(isPresented: $exporting) {
             if let saved { RecordingExport(url: saved) }
         }
+        .onDisappear { generation = UUID(); pending = false; stopAudio() }
         .onChange(of: phase) { value in
             if value == .background {
                 generation = UUID()
