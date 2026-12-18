@@ -7,7 +7,10 @@ import UIKit
     var body: some Scene { WindowGroup { CompanionView() } }
 }
 
-struct CompanionView: View {
+@MainActor struct CompanionView: View {
+    @StateObject private var pairing = PhonePairing()
+    @State private var code = ""
+    @State private var remote = false
     @Environment(\.scenePhase) private var phase
     @AppStorage("server") private var server = "https://zdesk-backup.onrender.com"
     @State private var status = "Ready · nothing is shared."
@@ -20,29 +23,44 @@ struct CompanionView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("ZDesk").font(.largeTitle.bold())
-                Text("IPHONE COMPANION · 1.0").font(.caption).foregroundStyle(.secondary)
+                Text("IPHONE COMPANION · 1.1").font(.caption).foregroundStyle(.secondary)
                 Text("Connect your phone. Stay in control.").font(.title2.bold())
                 Text("Server address").font(.headline)
                 TextField("HTTPS server address", text: $server)
                     .textFieldStyle(.roundedBorder).keyboardType(.URL)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                Text("Screen sharing preview").font(.headline)
-                Text("This development version previews only this app on your iPhone. No screen, audio or credentials are transmitted. iOS approval is required.")
+                Text("Pair with ZDesk backup server").font(.headline)
+                Text(pairing.message).font(.callout)
+                if !pairing.paired {
+                    SecureField("Connection passcode", text: $code).textFieldStyle(.roundedBorder)
+                    Button("Pair iPhone") {
+                        let value = code; code = ""
+                        Task { await pairing.pair(value) }
+                    }.disabled(pairing.busy || code.isEmpty || recording)
+                } else {
+                    Button("Forget local pairing", role: .destructive) { pairing.forget() }
+                        .disabled(recording)
+                }
+                Text("Screen sharing").font(.headline)
+                Text("Preview locally, or explicitly share this app with your paired dashboard while it is open. No microphone audio is transmitted. iOS approval is required.")
                 if let preview {
                     Image(uiImage: preview).resizable().scaledToFit()
                         .frame(maxHeight: 220).accessibilityLabel("Local screen preview")
                 }
-                Button("Start local preview", action: start)
+                Button("Start local preview") { remote = false; start() }
                     .buttonStyle(.borderedProminent).disabled(recording)
                     .frame(minHeight: 44)
-                Button("Stop preview", action: stop)
+                Button("Start remote view-only sharing") { remote = true; start() }
+                    .buttonStyle(.borderedProminent).disabled(recording || !pairing.paired)
+                    .frame(minHeight: 44)
+                Button("Stop sharing / preview", action: stop)
                     .buttonStyle(.bordered).disabled(!recording).frame(minHeight: 44)
                 if !recording { LocalRecording() }
                 if let url = URL(string: server), url.scheme == "https", url.host != nil {
                     Link("Open dashboard", destination: url).frame(minHeight: 44)
                 }
                 Text(status).font(.callout).accessibilityLabel(status)
-                Text("Remote taps, swipes, wake and background capture are not available. Server pairing and remote broadcasting are not included in this preview build.")
+                Text("Remote viewing is limited to this app while open. Leaving the app or locking the phone stops sharing. Pairing is retained. Remote taps, swipes, wake and background capture are not available.")
                     .font(.footnote).foregroundStyle(.secondary)
             }.padding(20)
         }.background(Color(red: 0.06, green: 0.11, blue: 0.17))
@@ -65,13 +83,15 @@ struct CompanionView: View {
             guard let cg = context.createCGImage(image, from: image.extent) else { return }
             DispatchQueue.main.async {
                 guard recording, generation == session else { return }
-                preview = UIImage(cgImage: cg)
+                let frame = UIImage(cgImage: cg)
+                preview = frame
+                if remote && phase == .active { Task { if recording && generation == session && remote { await pairing.upload(frame) } } }
             }
         }, completionHandler: { error in
             DispatchQueue.main.async {
                 guard generation == session else { return }
                 if let error { recording = false; status = error.localizedDescription }
-                else { status = "Local preview active · nothing transmitted." }
+                else { status = remote ? "Remote view-only sharing active" : "Local preview active · nothing transmitted." }
             }
         })
     }
@@ -79,6 +99,7 @@ struct CompanionView: View {
         guard recording else { return }
         generation = UUID()
         recording = false
+        remote = false
         preview = nil
         status = "Stopped · nothing is shared."
         recorder.stopCapture { _ in }
