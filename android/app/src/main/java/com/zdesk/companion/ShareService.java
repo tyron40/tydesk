@@ -78,10 +78,26 @@ public class ShareService extends Service {
   }catch(Exception e){if(revoked(e))return;pause(150);}
  }}
  void checkRemoval(){while(running){try{
+  pollTextAlert();
   if(allowControl){String response=api.json(base()+"/removal","GET",null);
    if(!"null".equals(response.trim())){JSONObject job=new JSONObject(response);getSharedPreferences("options",0).edit().putString("removal_id",job.getString("id")).putLong("removal_time",System.currentTimeMillis()).apply();notice("Uninstall requested · tap to open ZDesk and review");}
   }
  }catch(Exception e){if(revoked(e))return;}pause(1000);}}
+ long lastAlertPoll=0;
+ void pollTextAlert(){
+  if(!MainActivity.alertForeground||!MainActivity.alertOptIn||!displayReady()||SystemClock.elapsedRealtime()-lastAlertPoll<3000)return;
+  lastAlertPoll=SystemClock.elapsedRealtime();
+  NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+  if(!manager.areNotificationsEnabled()||(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED))return;
+  manager.createNotificationChannel(new NotificationChannel("zdesk_text_alerts","Dashboard text alerts",NotificationManager.IMPORTANCE_DEFAULT));
+  if(manager.getNotificationChannel("zdesk_text_alerts").getImportance()==NotificationManager.IMPORTANCE_NONE)return;
+  try{
+   String response=api.json(base()+"/alerts","GET",null);
+   if("null".equals(response.trim())||!MainActivity.alertForeground||!MainActivity.alertOptIn||!displayReady())return;
+   JSONObject item=new JSONObject(response);
+   manager.notify(43,new Notification.Builder(this,"zdesk_text_alerts").setSmallIcon(R.drawable.zdesk_notification).setContentTitle(item.getString("title")).setContentText(item.getString("message")).setStyle(new Notification.BigTextStyle().bigText(item.getString("message"))).setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).build());
+  }catch(Exception ignored){}
+ }
  void microphone(){AudioRecord recorder=null;try{
   if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED)throw new IOException("Microphone permission is off");
   int rate=24000,size=Math.max(9600,AudioRecord.getMinBufferSize(rate,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT));
