@@ -10,6 +10,10 @@ import UIKit
 @MainActor struct CompanionView: View {
     @StateObject private var pairing = PhonePairing()
     @State private var code = ""
+    @State private var alertsEnabled = false
+    @State private var incomingAlert: DashboardTextAlert?
+    @State private var showAlert = false
+    private var receiveAlerts: Bool { alertsEnabled && pairing.paired && phase == .active }
     @State private var remote = false
     @Environment(\.scenePhase) private var phase
     @AppStorage("server") private var server = "https://zdesk-backup.onrender.com"
@@ -41,6 +45,8 @@ import UIKit
                     Button("Forget local pairing", role: .destructive) { pairing.forget() }
                         .disabled(recording)
                 }
+                Toggle("Receive dashboard alerts while ZDesk is open", isOn: $alertsEnabled)
+                    .disabled(!pairing.paired)
                 Text("Screen sharing").font(.headline)
                 Text("Preview locally, or explicitly share this app with your paired dashboard while it is open. No microphone audio is transmitted. iOS approval is required.")
                 if let preview {
@@ -65,6 +71,21 @@ import UIKit
             }.padding(20)
         }.background(Color(red: 0.06, green: 0.11, blue: 0.17))
         .preferredColorScheme(.dark)
+        .task(id: receiveAlerts) {
+            guard receiveAlerts else { return }
+            while !Task.isCancelled && receiveAlerts {
+                if let item = await pairing.pollAlert(), !Task.isCancelled && receiveAlerts {
+                    incomingAlert = item
+                    showAlert = true
+                }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+        .alert(incomingAlert?.title ?? "ZDesk alert", isPresented: $showAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(incomingAlert?.message ?? "")
+        }
         .onChange(of: phase) { value in if value == .background { stop() } }
     }
     private func start() {
