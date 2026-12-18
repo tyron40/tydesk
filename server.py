@@ -158,7 +158,7 @@ def listing():
     with lock:
         return jsonify([dict(id=k, name=d['name'], online=time.time()-d['seen'] < 20,
             camera=d.get('camera',False), control=d['control'], audio=d['audio'], files=d['files'], protocol=d['protocol'],
-            platform=d.get('platform','unknown'), removal_supported=d.get('removal_supported',False),
+            platform=d.get('platform','unknown'), alerts_ready=time.time()-d.get('alert_ready',0)<12, removal_supported=d.get('removal_supported',False),
             removal_state=('expired' if d.get('removal',{}).get('state') in ('pending','confirmation_required') and time.time()>d['removal']['expires']+(120 if d['removal']['state']=='confirmation_required' else 0) else d.get('removal',{}).get('state'))) for k,d in devices.items()])
 
 @app.post('/api/devices/<identity>/frame')
@@ -206,6 +206,37 @@ def frame_download(identity):
         return Response(d['frame'], mimetype='image/jpeg',
             headers={'X-Remote-Cursor': d['cursor'],
                      'X-Frame-Seq': str(d.get('frame_seq', 0))})
+
+# Text-only notices, separate from remote input and power controls.
+@app.post('/api/alerts')
+@admin
+def send_alert():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict): abort(400)
+    title, message, targets = data.get('title'), data.get('message'), data.get('targets')
+    if not isinstance(title,str) or not 1<=len(title.strip())<=80 or not isinstance(message,str) or not 1<=len(message.strip())<=240: abort(400)
+    if not isinstance(targets,list) or not 1<=len(targets)<=100 or any(not isinstance(i,str) for i in targets): abort(400)
+    now=time.time()
+    queued=0
+    with lock:
+        for identity in set(targets):
+            d=devices.get(identity)
+            if not d or now-d.get('alert_ready',0)>12 or now-d.get('alert_sent',0)<30: continue
+            d['alert_sent']=now
+            d['alert_pending']={'title':title.strip(),'message':message.strip(),'expires':now+10}
+            queued+=1
+            audit(identity,'text alert queued')
+    return jsonify(queued=queued, requested=len(set(targets)))
+
+@app.get('/api/devices/<identity>/alerts')
+def receive_alert(identity):
+    with lock:
+        d=device(identity)
+        d['alert_ready']=time.time()
+        item=d.pop('alert_pending',None)
+        if item and item['expires']>=time.time():
+            return jsonify(title=item['title'],message=item['message'])
+        return jsonify(None)
 
 @app.post('/api/devices/<identity>/wake')
 @admin
