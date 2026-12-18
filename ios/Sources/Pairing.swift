@@ -11,6 +11,10 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         completionHandler(nil)
     }
 }
+struct DashboardTextAlert: Decodable {
+    let title: String
+    let message: String
+}
 @MainActor final class PhonePairing: ObservableObject {
     @Published private(set) var paired = false
     @Published private(set) var busy = false
@@ -57,6 +61,18 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         let result = SecItemDelete(query as CFDictionary)
         guard result == errSecSuccess || result == errSecItemNotFound else { message = "Could not remove local pairing"; return }
         record = nil; paired = false; message = "Local pairing removed"
+    }
+    func pollAlert() async -> DashboardTextAlert? {
+        guard let record, UIApplication.shared.applicationState == .active else { return nil }
+        var req = URLRequest(url: base.appendingPathComponent("api/devices/\(record.id)/alerts"))
+        req.timeoutInterval = 5
+        req.setValue("Bearer \(record.token)", forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await session.data(for: req)
+            guard !Task.isCancelled, UIApplication.shared.applicationState == .active,
+                  self.record?.id == record.id, (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return try JSONDecoder().decode(DashboardTextAlert?.self, from: data)
+        } catch { return nil }
     }
     func upload(_ image: UIImage) async {
         guard let record, !sending, Date().timeIntervalSince(lastFrame) >= 0.5,
