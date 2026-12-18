@@ -41,7 +41,7 @@ jobs:
           root.mkdir(exist_ok=True)
           dest=root/src.name
           shutil.copyfile(src,dest)
-          (root/'ios-build.json').write_text(json.dumps({'sha256':hashlib.sha256(dest.read_bytes()).hexdigest(),'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'version':'1.0','unsigned':True}))
+          (root/'ios-build.json').write_text(json.dumps({'sha256':hashlib.sha256(dest.read_bytes()).hexdigest(),'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'version':'1.1','unsigned':True}))
           PY
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
