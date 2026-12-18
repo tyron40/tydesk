@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
   start=button(layout,"Start sharing",this::begin);button(layout,"Stop sharing",()->{stopService(new Intent(this,ShareService.class));ShareService.allowControl=false;});
   button(layout,"Forget saved pairing",()->{stopService(new Intent(this,ShareService.class));Vault.forget(this);status.setText("Saved pairing removed. Revoke this device in the dashboard too.");});
   button(layout,"Save a received file",()->{java.io.File dir=new java.io.File(getExternalFilesDir(null),"Inbox");java.io.File[] incoming=dir.listFiles();if(incoming==null||incoming.length==0){status.setText("No received files yet.");return;}String[] names=new String[incoming.length];for(int j=0;j<names.length;j++)names[j]=incoming[j].getName();new AlertDialog.Builder(this).setTitle("Received files").setItems(names,(d,which)->{export=incoming[which];startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,export.getName()),31);}).show();});
+  alertOptIn=false;
   CheckBox alerts=option(layout,"Receive dashboard text alerts while ZDesk is open",false);
   alerts.setOnCheckedChangeListener((v,checked)->alertOptIn=checked);
   button(layout,"Local video and sound recordings",()->{if(ShareService.active){status.setText("Stop sharing before recording locally.");return;}startActivity(new Intent(this,LocalRecordingActivity.class));});
