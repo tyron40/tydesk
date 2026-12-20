@@ -1,6 +1,7 @@
 """ZDesk v2: persistent single-owner remote desktop broker."""
 import os, secrets, time, threading, math, sqlite3, hashlib
 import device_registry
+import push_alerts
 import connection_access
 import remote_input
 from pathlib import Path
@@ -21,6 +22,7 @@ db = sqlite3.connect(DATA / 'tydesk.db', check_same_thread=False)
 db.execute('CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, token TEXT, name TEXT)')
 db.execute('CREATE TABLE IF NOT EXISTS audit (time REAL, device TEXT, event TEXT)')
 db.commit()
+push_registrations = push_alerts.Registrations(db, lock)
 def audit(identity, event):
     db.execute('INSERT INTO audit VALUES (?,?,?)', (time.time(), identity, event))
     db.commit()
@@ -155,10 +157,12 @@ def enroll():
 @app.get('/api/devices')
 @admin
 def listing():
+    try: push_ids = set(push_registrations.list())
+    except Exception: push_ids = set()
     with lock:
         return jsonify([dict(id=k, name=d['name'], online=time.time()-d['seen'] < 20,
             camera=d.get('camera',False), control=d['control'], audio=d['audio'], files=d['files'], protocol=d['protocol'],
-            platform=d.get('platform','unknown'), alerts_ready=time.time()-d.get('alert_ready',0)<12, removal_supported=d.get('removal_supported',False),
+            platform='android' if k in push_ids else d.get('platform','unknown'), push_ready=k in push_ids, alerts_ready=k in push_ids or time.time()-d.get('alert_ready',0)<12, removal_supported=d.get('removal_supported',False),
             removal_state=('expired' if d.get('removal',{}).get('state') in ('pending','confirmation_required') and time.time()>d['removal']['expires']+(120 if d['removal']['state']=='confirmation_required' else 0) else d.get('removal',{}).get('state'))) for k,d in devices.items()])
 
 @app.post('/api/devices/<identity>/frame')
@@ -208,6 +212,20 @@ def frame_download(identity):
                      'X-Frame-Seq': str(d.get('frame_seq', 0))})
 
 # Text-only notices, separate from remote input and power controls.
+@app.route('/api/devices/<identity>/push-registration', methods=['PUT','DELETE'])
+def push_registration(identity):
+    if not push_alerts.configured: abort(503, description='Push notifications are not configured on this server.')
+    with lock:
+        device(identity)
+        data = request.get_json(silent=True)
+        token = data.get('token') if isinstance(data,dict) else None
+        if request.method == 'PUT' and (not isinstance(token,str) or not push_alerts.TOKEN.fullmatch(token)):
+            abort(400)
+        try: push_registrations.update(identity, token if request.method == 'PUT' else None)
+        except Exception: abort(503, description='Notification registration storage temporarily unavailable.')
+        audit(identity, 'phone alerts enabled' if request.method == 'PUT' else 'phone alerts disabled')
+    return '', 204
+
 @app.post('/api/alerts')
 @admin
 def send_alert():
@@ -218,15 +236,42 @@ def send_alert():
     if not isinstance(targets,list) or not 1<=len(targets)<=100 or any(not isinstance(i,str) for i in targets): abort(400)
     now=time.time()
     queued=0
+    registrations=[]
+    try: push_tokens=push_registrations.list(fresh=True)
+    except Exception: abort(503,description='Notification registration storage temporarily unavailable.')
+    targets=set(targets)
     with lock:
-        for identity in set(targets):
+        seen_tokens=set()
+        for identity in targets:
             d=devices.get(identity)
-            if not d or now-d.get('alert_ready',0)>12 or now-d.get('alert_sent',0)<30: continue
-            d['alert_sent']=now
-            d['alert_pending']={'title':title.strip(),'message':message.strip(),'expires':now+10}
-            queued+=1
-            audit(identity,'text alert queued')
-    return jsonify(queued=queued, requested=len(set(targets)))
+            if not d or now-d.get('alert_sent',0)<30: continue
+            token=push_tokens.get(identity)
+            if token:
+                if token in seen_tokens: continue
+                seen_tokens.add(token)
+                d['alert_sent']=now
+                registrations.append((identity,token))
+            elif now-d.get('alert_ready',0)<=12:
+                d['alert_sent']=now
+                d['alert_pending']={'title':title.strip(),'message':message.strip(),'expires':now+10}
+                queued+=1
+                audit(identity,'text alert queued')
+    accepted=failed=0
+    if registrations:
+        try:
+            states, invalid=push_alerts.send(registrations,title.strip(),message.strip())
+            accepted=sum(v=='accepted' for v in states.values())
+            failed=len(registrations)-accepted
+            with lock:
+                for identity,state in states.items():
+                    audit(identity, 'FCM accepted text alert' if state=='accepted' else 'FCM text alert failed')
+                for identity,token in invalid:
+                    try:push_registrations.update(identity,expected=token)
+                    except Exception:pass
+        except Exception as exc:
+            failed=len(registrations)
+            print('ZDesk FCM: send failed ('+type(exc).__name__+')',flush=True)
+    return jsonify(queued=queued, accepted=accepted, failed=failed, requested=len(targets))
 
 @app.get('/api/devices/<identity>/alerts')
 def receive_alert(identity):
@@ -285,6 +330,7 @@ def revoke(identity):
         try:device_registry.revoke(identity)
         except Exception:abort(503,description='Cannot persist revocation while the registry is unavailable. Retry shortly.')
         devices.pop(identity,None)
+        push_registrations.revoked(identity)
         db.execute('DELETE FROM devices WHERE id=?',(identity,)); db.commit()
         audit(identity, 'revoked')
         purge_transfers(identity)
@@ -310,6 +356,7 @@ def audit_log():
 
 if __name__ == '__main__':
     from waitress import serve
+    threading.Thread(target=push_alerts.check_credentials,daemon=True).start()
     host = os.environ.get('TYDESK_HOST','127.0.0.1')
     print('ZDesk dashboard: http://' + host + ':8787')
     serve(app, host=host, port=int(os.environ.get('PORT', '8787')), threads=16)

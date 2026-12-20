@@ -1,0 +1,23 @@
+{
+  "project_info": {
+    "project_number": "139014260519",
+    "project_id": "screen-viewer-d7a4b",
+    "storage_bucket": "screen-viewer-d7a4b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:139014260519:android:d85dba04a9e5f904c04b02",
+        "android_client_info": {
+          "package_name": "com.zdesk.companion"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyBE8fQWfTy4CWApDWyt-CzUxwtVOLX3J50"
+        }
+      ]
+    }
+  ],
+  "configuration_version": "1"
+}

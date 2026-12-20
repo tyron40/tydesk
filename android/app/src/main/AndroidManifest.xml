@@ -11,6 +11,11 @@
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
  <application android:label="ZDesk" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false" android:icon="@drawable/zdesk_icon">
+  <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/>
+  <meta-data android:name="firebase_analytics_collection_enabled" android:value="false"/>
+  <service android:name=".PhoneAlertService" android:exported="false">
+   <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
+  </service>
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
   <activity android:name=".LocalRecordingActivity" android:exported="false"/>
   <service android:name=".ShareService" android:exported="false" android:foregroundServiceType="mediaProjection|microphone|dataSync|camera"/>

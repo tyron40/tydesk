@@ -23,6 +23,7 @@ Deno.serve(async(req:Request)=>{
   const raw=await req.text();if(raw.length>4096)return Response.json({error:'Too large'},{status:413});
   const data=JSON.parse(raw);
   if(data.op==='list')return Response.json(await rest('tydesk_saved_devices?select=id,token,name&order=created_at.asc&limit=100'));
+  if(data.op==='push_list')return Response.json(await rest('tydesk_push_registrations?select=id,registration_token&limit=100'));
   if(data.op==='get_settings'){
    const rows=await rest('tydesk_connection_settings?id=eq.primary&select=passcode_hash');
    return Response.json({passcode_hash:rows?.[0]?.passcode_hash||null});
@@ -40,6 +41,19 @@ Deno.serve(async(req:Request)=>{
    await rest('tydesk_connection_settings','POST',{id:'primary',calculator_config:data.calculator_config});return Response.json({ok:true});
   }
   if(!/^[a-f0-9]{24}$/.test(data.id||''))return Response.json({error:'Invalid device ID'},{status:400});
+  if(data.op==='push_register'){
+   if(typeof data.registration_token!=='string'||! /^[A-Za-z0-9:_\\-.]{20,2048}$/.test(data.registration_token))return Response.json({error:'Invalid registration'}, {status:400});
+   await rest('tydesk_push_registrations','POST',{id:data.id,registration_token:data.registration_token,updated_at:new Date().toISOString()});
+   return Response.json({ok:true});
+  }
+  if(data.op==='push_delete'){
+   let filter='tydesk_push_registrations?id=eq.'+data.id;
+   if(data.registration_token!==undefined){
+    if(typeof data.registration_token!=='string'||! /^[A-Za-z0-9:_\\-.]{20,2048}$/.test(data.registration_token))return Response.json({error:'Invalid registration'}, {status:400});
+    filter+='&registration_token=eq.'+encodeURIComponent(data.registration_token);
+   }
+   await rest(filter,'DELETE');return Response.json({ok:true});
+  }
   if(data.op==='register'){
    if(!/^[a-f0-9]{64}$/.test(data.token||'')||typeof data.name!=='string'||data.name.length<1||data.name.length>80)return Response.json({error:'Invalid device'},{status:400});
    await rest('tydesk_saved_devices','POST',{id:data.id,token:data.token,name:data.name});return Response.json({ok:true});
