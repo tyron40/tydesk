@@ -1,5 +1,6 @@
 """Opt-in Android text notifications only. No device control or capture."""
-import os, re, threading, time
+import os, re, threading, time, json
+from pathlib import Path
 from datetime import timedelta
 import device_registry
 
@@ -15,7 +16,27 @@ def firebase():
     with _app_lock:
         if _app is None:
             import firebase_admin
+            from firebase_admin import credentials
+            expected = Path('/etc/secrets/firebase-service-account.json')
+            configured_path = Path(os.environ.get('GOOGLE_APPLICATION_CREDENTIALS', str(expected)))
+            root_path = Path('firebase-service-account.json')
+            # Render secret files may also be mounted in the service working directory.
+            path = next((p for p in (expected, configured_path, root_path) if p.is_file()), None)
+            if path is None:
+                raise FileNotFoundError('Firebase service account file is not mounted')
+            try:
+                with path.open(encoding='utf-8') as f:
+                    account = json.load(f)
+            except (ValueError, OSError):
+                raise ValueError('Firebase secret file is not readable JSON') from None
+            if not isinstance(account, dict) or account.get('type') != 'service_account':
+                raise ValueError('Firebase secret is not a service account JSON')
+            if account.get('project_id') != PROJECT:
+                raise ValueError('Firebase service account project does not match')
+            if not all(isinstance(account.get(k),str) and account[k] for k in ('private_key','client_email','token_uri')):
+                raise ValueError('Firebase service account is incomplete')
             _app = firebase_admin.initialize_app(
+                credential=credentials.Certificate(account),
                 options={'projectId': PROJECT, 'httpTimeout': 10},
                 name='zdesk-notifications')
         return _app
@@ -29,6 +50,11 @@ def check_credentials():
         messaging.send(messaging.Message(topic='zdesk-validation-only',
             data={'kind':'credential_check'}), dry_run=True, app=firebase())
         print('ZDesk FCM: authentication and validation passed (no notification sent)', flush=True)
+    except FileNotFoundError:
+        print('ZDesk FCM: secret file missing at the expected mount and working directory', flush=True)
+    except ValueError:
+        # Report only the category, not JSON contents or parsing error details.
+        print('ZDesk FCM: secret JSON invalid, incomplete, or wrong Firebase project', flush=True)
     except Exception as exc:
         # Never log credentials, registration tokens or remote error bodies.
         print('ZDesk FCM: validation failed (' + type(exc).__name__ + ')', flush=True)
