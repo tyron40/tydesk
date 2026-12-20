@@ -42,14 +42,14 @@ Deno.serve(async(req:Request)=>{
   }
   if(!/^[a-f0-9]{24}$/.test(data.id||''))return Response.json({error:'Invalid device ID'},{status:400});
   if(data.op==='push_register'){
-   if(typeof data.registration_token!=='string'||! /^[A-Za-z0-9:_\\-.]{20,2048}$/.test(data.registration_token))return Response.json({error:'Invalid registration'}, {status:400});
+   if(typeof data.registration_token!=='string'||! /^[A-Za-z0-9:_.-]{20,2048}$/.test(data.registration_token))return Response.json({error:'Invalid registration'}, {status:400});
    await rest('tydesk_push_registrations','POST',{id:data.id,registration_token:data.registration_token,updated_at:new Date().toISOString()});
    return Response.json({ok:true});
   }
   if(data.op==='push_delete'){
    let filter='tydesk_push_registrations?id=eq.'+data.id;
    if(data.registration_token!==undefined){
-    if(typeof data.registration_token!=='string'||! /^[A-Za-z0-9:_\\-.]{20,2048}$/.test(data.registration_token))return Response.json({error:'Invalid registration'}, {status:400});
+    if(typeof data.registration_token!=='string'||! /^[A-Za-z0-9:_.-]{20,2048}$/.test(data.registration_token))return Response.json({error:'Invalid registration'}, {status:400});
     filter+='&registration_token=eq.'+encodeURIComponent(data.registration_token);
    }
    await rest(filter,'DELETE');return Response.json({ok:true});
