@@ -31,9 +31,14 @@ final class PhoneAlerts {
    &&m.areNotificationsEnabled()&&m.getNotificationChannel(CHANNEL).getImportance()!=NotificationManager.IMPORTANCE_NONE;
  }
  static JSONObject pairing(Context c,String code) throws Exception {
+  // Prefer the actual sharing connection, not a separate alert-only enrollment.
+  String sharing=Vault.load(c);
+  if(sharing!=null){
+   JSONObject saved=new JSONObject(sharing);
+   if(SERVER.equals(saved.optString("url")))return saved;
+  }
   if(code.isEmpty()){
    String old=Vault.loadAlerts(c);
-   if(old==null)old=Vault.load(c);
    if(old!=null){
     JSONObject saved=new JSONObject(old);
     if(SERVER.equals(saved.optString("url")))return saved;
