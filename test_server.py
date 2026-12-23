@@ -26,6 +26,38 @@ class BrokerTests(unittest.TestCase):
         d,code=self.enroll()
         self.assertEqual(self.c.post('/api/enroll',json={'code':code}).status_code,403)
         self.assertEqual(len(self.c.get('/api/devices',headers=self.admin).json),1)
+    def test_wake_all_queues_only_eligible_android_sessions(self):
+        wake_all = '/api/devices/wake'
+        self.assertEqual(self.c.post(wake_all).status_code, 401)
+        self.assertEqual(self.c.post(wake_all, headers=self.admin).json, {'queued': 0})
+
+        def device_session(platform, session):
+            d, _ = self.enroll()
+            path = '/api/devices/' + d['id']
+            headers = {
+                'Authorization': 'Bearer ' + d['token'],
+                'X-Companion-Platform': platform,
+                'X-Display-Wake-Session': session,
+            }
+            self.assertEqual(self.c.post(path + '/frame', headers=headers,
+                                         content_type='image/jpeg', data=b'frame').status_code, 204)
+            return path, headers, d['id']
+
+        first = device_session('android', 'a' * 32)
+        second = device_session('android', 'b' * 32)
+        awake = device_session('android', '')
+        stale = device_session('android', 'c' * 32)
+        desktop = device_session('windows', 'd' * 32)
+        server.devices[stale[2]]['seen'] = 0
+
+        self.assertEqual(self.c.post(wake_all, headers=first[1]).status_code, 401)
+        self.assertEqual(self.c.post(wake_all, headers=self.admin).json, {'queued': 2})
+        for path, headers, _ in (first, second):
+            self.assertEqual(self.c.get(path + '/wake', headers=headers).json, {'wake': True})
+            self.assertEqual(self.c.get(path + '/wake', headers=headers).status_code, 204)
+        for path, headers, _ in (awake, stale, desktop):
+            self.assertEqual(self.c.get(path + '/wake', headers=headers).status_code, 204)
+
     def test_local_consent_frames_and_revocation(self):
         d,_=self.enroll(); path='/api/devices/'+d['id']; agent={'Authorization':'Bearer '+d['token']}
         self.assertEqual(self.c.post(path+'/commands',headers=self.admin,json={'type':'key','key':'enter'}).status_code,409)

@@ -7,7 +7,14 @@ if(!grid||!dashboard)return;
 const bar=document.createElement('div');
 bar.className='row wall-toolbar';
 bar.innerHTML='<div class="wall-heading"><strong>Mirrored Devices</strong><span class="wall-brand">ZDesk</span></div><div class="wall-tabs" role="group" aria-label="Device type"><button type="button" data-kind="phones" aria-pressed="true">Phones</button><button type="button" data-kind="computers" aria-pressed="false">Computers</button><button type="button" data-kind="all" aria-pressed="false">All</button></div><input id="wallSearch" type="search" aria-label="Search devices" placeholder="Search devices…"><label>Columns <select id="wallCols"><option value="auto">Auto</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label><label>Screen size <select id="wallSize"><option value="compact">Compact</option><option value="fit" selected>Fit</option><option value="large">Large</option></select></label><label><input id="wallLive" type="checkbox"> Live previews</label><button class="secondary" id="wallRefresh" type="button">Refresh</button><button type="button" id="wallPage" class="secondary">Open device wall</button><button type="button" id="wallLock" class="secondary" hidden>Lock</button><span id="wallInfo" class="muted" role="status"></span>';
-const allAlerts=document.createElement('button');allAlerts.type='button';allAlerts.className='secondary';allAlerts.textContent='🔔 Alert all enabled phones';allAlerts.onclick=()=>sendTextAlert();bar.append(allAlerts);
+const allAlerts=document.createElement('button');allAlerts.type='button';allAlerts.className='secondary';allAlerts.textContent='🔔 Alert all enabled phones';allAlerts.onclick=()=>sendTextAlert();const wakeAll=document.createElement('button');
+wakeAll.type='button';
+wakeAll.className='secondary';
+wakeAll.textContent='⏻ Wake All';
+wakeAll.title='Wake sleeping phones with active sharing';
+wakeAll.dataset.wakeAll='';
+wakeAll.onclick=requestAllDisplayWakes;
+bar.append(allAlerts,wakeAll);
 deviceList.before(bar);bar.after(grid);grid.hidden=true;
 const css=document.createElement('style');
 css.textContent=`
