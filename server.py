@@ -162,6 +162,7 @@ def listing():
     with lock:
         return jsonify([dict(id=k, name=d['name'], online=time.time()-d['seen'] < 20,
             camera=d.get('camera',False), control=d['control'], audio=d['audio'], files=d['files'], protocol=d['protocol'],
+            wake_ready=bool(d.get('wake_session') and time.time()-d['seen'] < 8),
             platform='android' if k in push_ids else d.get('platform','unknown'), push_ready=k in push_ids, alerts_ready=k in push_ids or time.time()-d.get('alert_ready',0)<12, removal_supported=d.get('removal_supported',False),
             removal_state=('expired' if d.get('removal',{}).get('state') in ('pending','confirmation_required') and time.time()>d['removal']['expires']+(120 if d['removal']['state']=='confirmation_required' else 0) else d.get('removal',{}).get('state'))) for k,d in devices.items()])
 
@@ -181,6 +182,12 @@ def frame_upload(identity):
         d['control'] = request.headers.get('X-Allow-Control') == 'yes'
         platform=request.headers.get('X-Companion-Platform','unknown')
         d['platform']=platform if platform in ('windows','android','macos','linux','ios') else 'unknown'
+        wake_session = request.headers.get('X-Display-Wake-Session', '')
+        if d['platform'] != 'android' or len(wake_session) != 32 or any(c not in '0123456789abcdef' for c in wake_session):
+            wake_session = ''
+        if d.get('wake_session') != wake_session:
+            d.pop('wake_request', None)
+            d['wake_session'] = wake_session
         d['removal_supported']=d['platform'] in ('windows','android') and request.headers.get('X-Companion-Removal')=='1'
         d['camera'] = request.headers.get('X-Allow-Camera') == 'yes'
         if not d['camera']:d['camera_frame']=b'';d['camera_seen']=0
@@ -205,11 +212,14 @@ def frame_download(identity):
                 d.get('frame_seq', 0) != since or time.time()-d['seen'] >= 20,
                 timeout=wait)
         if devices.get(identity) is not d or time.time()-d['seen'] >= 20 or not d['frame']: abort(404)
+        wake_ready = bool(d.get('wake_session') and time.time()-d['seen'] < 8)
+        headers = {'X-Display-Wake-Ready': 'yes' if wake_ready else 'no',
+                   'X-Control-Ready': 'yes' if d['control'] else 'no'}
         if since == d.get('frame_seq', 0):
-            return '', 204
+            return '', 204, headers
+        headers.update({'X-Remote-Cursor': d['cursor'], 'X-Frame-Seq': str(d.get('frame_seq', 0))})
         return Response(d['frame'], mimetype='image/jpeg',
-            headers={'X-Remote-Cursor': d['cursor'],
-                     'X-Frame-Seq': str(d.get('frame_seq', 0))})
+            headers=headers)
 
 # Text-only notices, separate from remote input and power controls.
 @app.route('/api/devices/<identity>/push-registration', methods=['PUT','DELETE'])
@@ -285,9 +295,23 @@ def receive_alert(identity):
 
 @app.post('/api/devices/<identity>/wake')
 @admin
-def wake_disabled(identity):
-    # Placeholder only: never queues or delivers a device command.
-    return jsonify(enabled=False, error='Feature disabled'), 403
+def request_display_wake(identity):
+    with lock:
+        d = devices.get(identity)
+        now = time.time()
+        if not d or not d.get('wake_session') or now-d['seen'] >= 8:
+            abort(409)
+        d['wake_request'] = now + 4
+    return '', 204
+
+@app.get('/api/devices/<identity>/wake')
+def poll_display_wake(identity):
+    with lock:
+        d = device(identity)
+        session = request.headers.get('X-Display-Wake-Session', '')
+        if not session or session != d.get('wake_session') or time.time()-d['seen'] >= 8:
+            return '', 204
+        return jsonify(wake=True) if d.pop('wake_request', 0) > time.time() else ('', 204)
 
 @app.get('/api/devices/<identity>/commands')
 def commands(identity):
