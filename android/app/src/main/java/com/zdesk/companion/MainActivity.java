@@ -16,8 +16,8 @@ public class MainActivity extends Activity {
  EditText server,code;CheckBox screen,mic,control,files,camera,alerts;Spinner cameraFacing;boolean wasSharing=false;TextView status,pushStatus;String lastStatus="";Button start;java.io.File export;boolean reviewingRemoval=false;
  final Handler handler=new Handler(Looper.getMainLooper());
  public void onCreate(Bundle state){super.onCreate(state);getWindow().setStatusBarColor(0xff101b2b);ScrollView scroll=new ScrollView(this);LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(32,36,32,36);layout.setBackgroundColor(0xff101b2b);scroll.addView(layout);setContentView(scroll);int padding=Math.round(20*getResources().getDisplayMetrics().density);scroll.setOnApplyWindowInsetsListener((v,insets)->{int top=insets.getSystemWindowInsetTop(),bottom=insets.getSystemWindowInsetBottom();layout.setPadding(padding,padding+top,padding,padding+bottom);return insets;});
-  label(layout,"ZDesk",32);label(layout,"ANDROID COMPANION · 1.8",12);label(layout,"Connect your phone. Stay in control.",21);
-  label(layout,"Server address",14);server=new EditText(this);server.setSingleLine();server.setText(getPreferences(0).getString("server","https://zdesk-nnym.onrender.com"));layout.addView(server);
+  label(layout,"ZDesk",32);label(layout,"ANDROID COMPANION · "+BuildConfig.VERSION_NAME,12);label(layout,"Connect your phone. Stay in control.",21);
+  label(layout,"Server address",14);server=new EditText(this);server.setSingleLine();server.setText(getPreferences(0).getString("server",PhoneAlerts.SERVER));layout.addView(server);
   label(layout,"Connection passcode or one-use code (blank to use saved pairing)",14);code=new EditText(this);code.setSingleLine();code.setInputType(129);layout.addView(code);
   button(layout,"Select all sharing features + phone alerts",()->selectAll(true));button(layout,"Clear all",()->selectAll(false));
   screen=option(layout,"Share screen · Android approval required each session",true);mic=option(layout,"Share microphone / surrounding sound",false);control=option(layout,"Allow remote taps, swipes and text",false);files=option(layout,"Exchange selected files · up to 20 MB",false);
@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
   button(layout,"Open alert dashboard",()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(PhoneAlerts.SERVER))));
   pushStatus=label(layout,PhoneAlerts.status(this),14);
   button(layout,"Local video and sound recordings",()->{if(ShareService.active){status.setText("Stop sharing before recording locally.");return;}startActivity(new Intent(this,LocalRecordingActivity.class));});
-  button(layout,"Open dashboard",()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://zdesk-nnym.onrender.com/"))));status=label(layout,"Ready · nothing is shared until Start and Android approval.",15);
+  button(layout,"Open dashboard",()->{try{Api selectedServer=new Api(server.getText().toString().trim(),null);startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(selectedServer.url)));}catch(IllegalArgumentException e){status.setText(e.getMessage());}});status=label(layout,"Ready · nothing is shared until Start and Android approval.",15);
  }
  TextView label(LinearLayout l,String text,int size){TextView v=new TextView(this);v.setText(text);v.setTextSize(size);v.setTextColor(0xffdcecf9);v.setPadding(0,12,0,14);l.addView(v);return v;}
  CheckBox option(LinearLayout l,String title,boolean checked){CheckBox c=new CheckBox(this);c.setText(title);c.setTextColor(0xffe9f6ff);c.setChecked(checked);l.addView(c);return c;}
